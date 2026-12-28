@@ -2,12 +2,118 @@ import Phaser from 'phaser';
 import { ALL_LEVELS } from './game/levels';
 import { audioSettings, openOptionsMenu } from './game/optionsMenu';
 import type { DialogueLine, LevelConfig, PuzzleData } from './game/types';
+import './style.css';
+
+type StageMode = 'menu' | 'cutscene' | 'gameplay';
 
 function formatTime(ms: number): string {
   const totalSec = Math.floor(ms / 1000);
   const mins = Math.floor(totalSec / 60);
   const secs = totalSec % 60;
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+function setStageMode(mode: StageMode, mediaSrc?: string) {
+  const app = document.getElementById('app') as HTMLDivElement | null;
+  let bg = document.getElementById('menu-backdrop') as HTMLDivElement | null;
+  let tint = document.getElementById('menu-tint') as HTMLDivElement | null;
+  let video = document.getElementById('cutscene-video') as HTMLVideoElement | null;
+
+  if (mode !== 'menu') {
+    bg?.remove();
+    tint?.remove();
+  }
+  if (mode !== 'cutscene') {
+    video?.pause();
+    video?.remove();
+  }
+
+  if (mode === 'menu') {
+    const imgUrl = `${import.meta.env.BASE_URL}assets/backgrounds/menu-bg.jpg`;
+
+    if (!bg) {
+      bg = document.createElement('div');
+      bg.id = 'menu-backdrop';
+      document.body.prepend(bg);
+    }
+    bg.style.cssText = `
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      z-index: 0;
+      pointer-events: none;
+      background: #000000 url("${imgUrl}") center / cover no-repeat;
+    `;
+
+    if (!tint) {
+      tint = document.createElement('div');
+      tint.id = 'menu-tint';
+      bg.after(tint);
+    }
+    tint.style.cssText = `
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      z-index: 1;
+      pointer-events: none;
+      background: rgba(0, 0, 0, 0.3);
+    `;
+
+    if (app) {
+      app.style.cssText = `
+        position: relative;
+        z-index: 2;
+        width: 100vw;
+        height: 100vh;
+        background: transparent;
+      `;
+    }
+  } else if (mode === 'cutscene' && mediaSrc) {
+    if (!video) {
+      video = document.createElement('video');
+      video.id = 'cutscene-video';
+      video.playsInline = true;
+      video.autoplay = true;
+      document.body.appendChild(video);
+    }
+    video.src = `${import.meta.env.BASE_URL}${mediaSrc}`;
+    video.muted = audioSettings.muted;
+    video.volume = audioSettings.volume / 100;
+    video.style.cssText = `
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      object-fit: cover;
+      z-index: 50;
+      background: #000000;
+    `;
+    void video.play().catch(() => {});
+
+    if (app) {
+      app.style.cssText = `
+        position: relative;
+        z-index: 60;
+        width: 100vw;
+        height: 100vh;
+        background: transparent;
+      `;
+    }
+  } else {
+    if (app) {
+      app.style.cssText = `
+        position: relative;
+        z-index: 1;
+        width: min(100vw, calc(100vh * (640 / 360)));
+        height: min(100vh, calc(100vw * (360 / 640)));
+        margin: auto;
+        overflow: hidden;
+        background: #000000;
+      `;
+    }
+  }
 }
 
 // =========================================================
@@ -18,22 +124,14 @@ class StartMenuScene extends Phaser.Scene {
     super('StartMenuScene');
   }
 
-  preload() {
-    // Load your menu background image from public/assets/backgrounds/menu-bg.png
-    this.load.image('menu-bg', 'assets/backgrounds/menu-bg.jpg');
-  }
-
   create() {
+    setStageMode('menu');
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => setStageMode('gameplay'));
+
     this.sound.mute = audioSettings.muted;
     this.sound.volume = audioSettings.volume / 100;
 
-    // 1. Background image stretched to fill the 640x360 canvas
-    this.add.image(320, 180, 'menu-bg').setDisplaySize(640, 360);
-
-    // Optional: slight dark tint so the title and buttons stay easy to read
-    this.add.rectangle(320, 180, 640, 360, 0x000000, 0.3);
-
-    // 2. Title
+    // Title
     this.add
       .text(320, 110, "Where's my Kat??", {
         fontSize: '36px',
@@ -44,7 +142,7 @@ class StartMenuScene extends Phaser.Scene {
       })
       .setOrigin(0.5);
 
-    // 3. PLAY button (on top of the background)
+    // PLAY button -> skippable full-screen cutscene, then Level 1
     const playBg = this.add
       .rectangle(320, 214, 180, 46, 0x2563eb)
       .setStrokeStyle(3, 0x93c5fd)
@@ -67,14 +165,18 @@ class StartMenuScene extends Phaser.Scene {
       playText.setScale(1);
     });
     playBg.on('pointerdown', () => {
-      this.scene.start('LabRoomScene', {
-        levelIndex: 0,
-        score: 0,
-        startTime: Date.now(),
+      this.scene.start('CutsceneScene', {
+        src: 'assets/cutscenes/intro.mp4',
+        nextScene: 'LabRoomScene',
+        nextData: {
+          levelIndex: 0,
+          score: 0,
+          startTime: Date.now(),
+        },
       });
     });
 
-    // 4. OPTIONS button (on top of the background)
+    // OPTIONS button
     const optBg = this.add
       .rectangle(320, 268, 180, 36, 0x334155)
       .setStrokeStyle(2, 0x94a3b8)
@@ -109,6 +211,53 @@ class StartMenuScene extends Phaser.Scene {
     });
   }
 }
+
+// =========================================================
+// SCENE 1.5: FULL-SCREEN CUTSCENE
+// =========================================================
+class CutsceneScene extends Phaser.Scene {
+  private src = 'assets/cutscenes/intro.mp4';
+  private nextScene = 'LabRoomScene';
+  private nextData: Record<string, unknown> = { levelIndex: 0, score: 0, startTime: Date.now() };
+
+  constructor() {
+    super('CutsceneScene');
+  }
+
+  init(data: { src?: string; nextScene?: string; nextData?: Record<string, unknown> }) {
+    if (data.src) this.src = data.src;
+    if (data.nextScene) this.nextScene = data.nextScene;
+    if (data.nextData) this.nextData = data.nextData;
+  }
+
+  create() {
+    setStageMode('cutscene', this.src);
+
+    const finish = () => this.scene.start(this.nextScene, this.nextData);
+    const video = document.getElementById('cutscene-video') as HTMLVideoElement | null;
+    video?.addEventListener('ended', finish, { once: true });
+
+    const skipBtn = this.add
+      .text(596, 24, 'SKIP ▸', {
+        fontSize: '12px',
+        color: '#f8fafc',
+        backgroundColor: 'rgba(15,23,42,0.8)',
+        padding: { x: 8, y: 4 },
+      })
+      .setOrigin(1, 0)
+      .setDepth(200)
+      .setInteractive({ useHandCursor: true });
+
+    skipBtn.on('pointerdown', finish);
+    this.input.keyboard?.once('keydown-ESC', finish);
+
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      video?.removeEventListener('ended', finish);
+      setStageMode('gameplay');
+    });
+  }
+}
+
 // =========================================================
 // SCENE 2: GAMEPLAY (LEVELS 1 - 6)
 // =========================================================
@@ -162,6 +311,8 @@ class LabRoomScene extends Phaser.Scene {
   }
 
   create() {
+    setStageMode('gameplay');
+
     const lvl = this.level;
     this.sound.mute = audioSettings.muted;
     this.sound.volume = audioSettings.volume / 100;
@@ -525,9 +676,10 @@ new Phaser.Game({
   width: 640,
   height: 360,
   backgroundColor: '#000000',
+  transparent: true,
   parent: 'app',
   pixelArt: true,
-  scene: [StartMenuScene, LabRoomScene],
+  scene: [StartMenuScene, CutsceneScene, LabRoomScene],
   scale: {
     mode: Phaser.Scale.FIT,
     autoCenter: Phaser.Scale.CENTER_BOTH,
