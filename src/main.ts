@@ -3,6 +3,14 @@ import { ALL_LEVELS } from './game/levels';
 import { audioSettings, openOptionsMenu } from './game/optionsMenu';
 import type { DialogueLine, LevelConfig, PuzzleData } from './game/types';
 import './style.css';
+import { mountMenuOverlay, unmountMenuOverlay } from './game/menuOverlay';
+import { mountNamePrompt, unmountNamePrompt } from './game/namePrompt';
+import {
+  isImageMedia,
+  mountCutsceneImage,
+  resolveAssetUrl,
+  unmountCutsceneImage,
+} from './game/cutsceneMedia';
 
 type StageMode = 'menu' | 'cutscene' | 'gameplay';
 
@@ -15,51 +23,64 @@ function formatTime(ms: number): string {
 
 function setStageMode(mode: StageMode, mediaSrc?: string) {
   const app = document.getElementById('app') as HTMLDivElement | null;
-  let bg = document.getElementById('menu-backdrop') as HTMLDivElement | null;
-  let tint = document.getElementById('menu-tint') as HTMLDivElement | null;
-  let video = document.getElementById('cutscene-video') as HTMLVideoElement | null;
+  const bgImg = document.getElementById('menu-backdrop') as HTMLDivElement | null;
+  let bgVideo = document.getElementById('menu-bg-video') as HTMLVideoElement | null;
+  let cutsceneVideo = document.getElementById('cutscene-video') as HTMLVideoElement | null;
 
   if (mode !== 'menu') {
-    bg?.remove();
-    tint?.remove();
+    bgImg?.remove();
+    bgVideo?.pause();
+    bgVideo?.remove();
   }
   if (mode !== 'cutscene') {
-    video?.pause();
-    video?.remove();
+    cutsceneVideo?.pause();
+    cutsceneVideo?.remove();
+    unmountCutsceneImage();
   }
 
   if (mode === 'menu') {
-    const imgUrl = `${import.meta.env.BASE_URL}assets/backgrounds/menu-bg.jpg`;
+    const videoUrl = `${import.meta.env.BASE_URL}assets/backgrounds/menu-bg-vid.mp4`;
 
-    if (!bg) {
-      bg = document.createElement('div');
-      bg.id = 'menu-backdrop';
-      document.body.prepend(bg);
+    if (!bgVideo) {
+      bgVideo = document.createElement('video');
+      bgVideo.id = 'menu-bg-video';
+      document.body.prepend(bgVideo);
     }
-    bg.style.cssText = `
+
+    const syncMenuAudio = () => {
+      if (!bgVideo) return;
+      bgVideo.muted = audioSettings.muted;
+      bgVideo.volume = audioSettings.volume / 100;
+    };
+
+    bgVideo.src = videoUrl;
+    bgVideo.loop = true;
+    bgVideo.playsInline = true;
+    bgVideo.autoplay = true;
+    bgVideo.muted = true;
+    bgVideo.volume = audioSettings.volume / 100;
+    bgVideo.style.cssText = `
       position: fixed;
       inset: 0;
       width: 100vw;
       height: 100vh;
+      object-fit: cover;
       z-index: 0;
       pointer-events: none;
-      background: #000000 url("${imgUrl}") center / cover no-repeat;
+      background: #000000;
     `;
+    void bgVideo.play().catch(() => {});
 
-    if (!tint) {
-      tint = document.createElement('div');
-      tint.id = 'menu-tint';
-      bg.after(tint);
-    }
-    tint.style.cssText = `
-      position: fixed;
-      inset: 0;
-      width: 100vw;
-      height: 100vh;
-      z-index: 1;
-      pointer-events: none;
-      background: rgba(0, 0, 0, 0.3);
-    `;
+    const unlockAudio = () => {
+      if (!bgVideo) return;
+      syncMenuAudio();
+      void bgVideo.play().catch(() => {});
+      window.removeEventListener('pointerdown', unlockAudio);
+      window.removeEventListener('keydown', unlockAudio);
+    };
+    window.addEventListener('pointerdown', unlockAudio, { once: true });
+    window.addEventListener('keydown', unlockAudio, { once: true });
+    (window as unknown as { __syncMenuAudio?: () => void }).__syncMenuAudio = syncMenuAudio;
 
     if (app) {
       app.style.cssText = `
@@ -71,31 +92,37 @@ function setStageMode(mode: StageMode, mediaSrc?: string) {
       `;
     }
   } else if (mode === 'cutscene' && mediaSrc) {
-    if (!video) {
-      video = document.createElement('video');
-      video.id = 'cutscene-video';
-      video.playsInline = true;
-      video.autoplay = true;
-      document.body.appendChild(video);
+    if (isImageMedia(mediaSrc)) {
+      cutsceneVideo?.pause();
+      cutsceneVideo?.remove();
+    } else {
+      unmountCutsceneImage();
+      if (!cutsceneVideo) {
+        cutsceneVideo = document.createElement('video');
+        cutsceneVideo.id = 'cutscene-video';
+        document.body.appendChild(cutsceneVideo);
+      }
+      cutsceneVideo.src = resolveAssetUrl(mediaSrc);
+      cutsceneVideo.playsInline = true;
+      cutsceneVideo.autoplay = true;
+      cutsceneVideo.muted = audioSettings.muted;
+      cutsceneVideo.volume = audioSettings.volume / 100;
+      cutsceneVideo.style.cssText = `
+        position: fixed;
+        inset: 0;
+        width: 100vw;
+        height: 100vh;
+        object-fit: cover;
+        z-index: 50;
+        background: #000000;
+      `;
+      void cutsceneVideo.play().catch(() => {});
     }
-    video.src = `${import.meta.env.BASE_URL}${mediaSrc}`;
-    video.muted = audioSettings.muted;
-    video.volume = audioSettings.volume / 100;
-    video.style.cssText = `
-      position: fixed;
-      inset: 0;
-      width: 100vw;
-      height: 100vh;
-      object-fit: cover;
-      z-index: 50;
-      background: #000000;
-    `;
-    void video.play().catch(() => {});
 
     if (app) {
       app.style.cssText = `
         position: relative;
-        z-index: 60;
+        z-index: 10;
         width: 100vw;
         height: 100vh;
         background: transparent;
@@ -126,88 +153,58 @@ class StartMenuScene extends Phaser.Scene {
 
   create() {
     setStageMode('menu');
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => setStageMode('gameplay'));
 
-    this.sound.mute = audioSettings.muted;
-    this.sound.volume = audioSettings.volume / 100;
+    const syncAudio = () => {
+      this.sound.mute = audioSettings.muted;
+      this.sound.volume = audioSettings.volume / 100;
+      (window as unknown as { __syncMenuAudio?: () => void }).__syncMenuAudio?.();
+    };
+    syncAudio();
 
-    // Title
-    this.add
-      .text(320, 110, "Where's my Kat??", {
-        fontSize: '36px',
-        color: '#f8fafc',
-        fontStyle: 'bold',
-        stroke: '#0f172a',
-        strokeThickness: 6,
-      })
-      .setOrigin(0.5);
+    mountMenuOverlay({
+      onPlay: () => {
+        this.input.enabled = false;
+        const menuEl = document.getElementById('kat-menu-overlay') as HTMLDivElement | null;
+        if (menuEl) menuEl.style.display = 'none';
 
-    // PLAY button -> skippable full-screen cutscene, then Level 1
-    const playBg = this.add
-      .rectangle(320, 214, 180, 46, 0x2563eb)
-      .setStrokeStyle(3, 0x93c5fd)
-      .setInteractive({ useHandCursor: true });
-
-    const playText = this.add
-      .text(320, 214, 'PLAY', {
-        fontSize: '18px',
-        color: '#ffffff',
-        fontStyle: 'bold',
-      })
-      .setOrigin(0.5);
-
-    playBg.on('pointerover', () => {
-      playBg.setFillStyle(0x3b82f6);
-      playText.setScale(1.05);
-    });
-    playBg.on('pointerout', () => {
-      playBg.setFillStyle(0x2563eb);
-      playText.setScale(1);
-    });
-    playBg.on('pointerdown', () => {
-      this.scene.start('CutsceneScene', {
-        src: 'assets/cutscenes/intro.mp4',
-        nextScene: 'LabRoomScene',
-        nextData: {
-          levelIndex: 0,
+        mountNamePrompt({
+          onBack: () => {
+            if (menuEl) {
+              menuEl.style.display = '';
+            } else {
+              this.scene.restart();
+            }
+            this.input.enabled = true;
+          },
+          onContinue: (playerName) => {
+            this.input.enabled = true;
+            this.scene.start('CutsceneScene', {
+              src: 'assets/cutscenes/scene1.jpg',
+              nextScene: 'LabRoomScene',
+              nextData: {
+                levelIndex: 0,
+                score: 0,
+                startTime: Date.now(),
+                playerName,
+              },
+            });
+          },
+        });
+      },
+      onSelectLevel: (idx) => {
+        this.scene.start('LabRoomScene', {
+          levelIndex: idx,
           score: 0,
           startTime: Date.now(),
-        },
-      });
+        });
+      },
+      onAudioSync: syncAudio,
     });
 
-    // OPTIONS button
-    const optBg = this.add
-      .rectangle(320, 268, 180, 36, 0x334155)
-      .setStrokeStyle(2, 0x94a3b8)
-      .setInteractive({ useHandCursor: true });
-
-    this.add
-      .text(320, 268, 'OPTIONS', {
-        fontSize: '14px',
-        color: '#f8fafc',
-        fontStyle: 'bold',
-      })
-      .setOrigin(0.5);
-
-    optBg.on('pointerdown', () => {
-      openOptionsMenu({
-        onClose: () => {
-          this.sound.mute = audioSettings.muted;
-          this.sound.volume = audioSettings.volume / 100;
-        },
-        onSelectLevel: (idx) => {
-          this.scene.start('LabRoomScene', {
-            levelIndex: idx,
-            score: 0,
-            startTime: Date.now(),
-          });
-        },
-        onExitToMenu: () => {
-          this.sound.mute = audioSettings.muted;
-          this.sound.volume = audioSettings.volume / 100;
-        },
-      });
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      unmountNamePrompt();
+      unmountMenuOverlay();
+      setStageMode('gameplay');
     });
   }
 }
@@ -216,7 +213,7 @@ class StartMenuScene extends Phaser.Scene {
 // SCENE 1.5: FULL-SCREEN CUTSCENE
 // =========================================================
 class CutsceneScene extends Phaser.Scene {
-  private src = 'assets/cutscenes/intro.mp4';
+  private src = 'assets/cutscenes/scene1.png';
   private nextScene = 'LabRoomScene';
   private nextData: Record<string, unknown> = { levelIndex: 0, score: 0, startTime: Date.now() };
 
@@ -231,11 +228,27 @@ class CutsceneScene extends Phaser.Scene {
   }
 
   create() {
-    setStageMode('cutscene', this.src);
+    const mediaSrc = this.src || 'assets/cutscenes/scene1.png';
+    setStageMode('cutscene', mediaSrc);
 
-    const finish = () => this.scene.start(this.nextScene, this.nextData);
-    const video = document.getElementById('cutscene-video') as HTMLVideoElement | null;
-    video?.addEventListener('ended', finish, { once: true });
+    const finish = () => {
+      unmountCutsceneImage();
+      this.scene.start(this.nextScene, this.nextData);
+    };
+
+    if (isImageMedia(mediaSrc)) {
+      mountCutsceneImage({
+        src: mediaSrc,
+        durationMs: 600000,
+        onComplete: finish,
+      });
+    } else {
+      const video = document.getElementById('cutscene-video') as HTMLVideoElement | null;
+      video?.addEventListener('ended', finish, { once: true });
+      this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+        video?.removeEventListener('ended', finish);
+      });
+    }
 
     const skipBtn = this.add
       .text(596, 24, 'SKIP ▸', {
@@ -252,7 +265,7 @@ class CutsceneScene extends Phaser.Scene {
     this.input.keyboard?.once('keydown-ESC', finish);
 
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
-      video?.removeEventListener('ended', finish);
+      unmountCutsceneImage();
       setStageMode('gameplay');
     });
   }
@@ -265,6 +278,7 @@ class LabRoomScene extends Phaser.Scene {
   private levelIndex = 0;
   private score = 0;
   private startTime = 0;
+  private playerName = 'Subject';
   private gameFinished = false;
 
   private player!: Phaser.GameObjects.Rectangle;
@@ -294,10 +308,12 @@ class LabRoomScene extends Phaser.Scene {
     super('LabRoomScene');
   }
 
-  init(data: { levelIndex?: number; score?: number; startTime?: number }) {
+  init(data: { levelIndex?: number; score?: number; startTime?: number; playerName?: string }) {
     this.levelIndex = data.levelIndex ?? 0;
     this.score = data.score ?? 0;
     this.startTime = data.startTime ?? Date.now();
+    this.playerName =
+      data.playerName?.trim() || localStorage.getItem('kat_player_name') || 'Subject';
     this.gameFinished = false;
     this.keys = 0;
     this.isOverlayOpen = false;
@@ -311,6 +327,8 @@ class LabRoomScene extends Phaser.Scene {
   }
 
   create() {
+    unmountNamePrompt();
+    unmountMenuOverlay();
     setStageMode('gameplay');
 
     const lvl = this.level;
@@ -348,6 +366,7 @@ class LabRoomScene extends Phaser.Scene {
             levelIndex: idx,
             score: this.score,
             startTime: this.startTime,
+            playerName: this.playerName,
           });
         },
         onExitToMenu: () => {
@@ -484,7 +503,7 @@ class LabRoomScene extends Phaser.Scene {
     if (this.keys < need) {
       this.startDialogue([
         {
-          speaker: 'You',
+          speaker: this.playerName,
           text: `Locked. I have ${this.keys}/${need} keys. I need at least ${need} keys to open this door.`,
           portraitColor: 0xfacc15,
         },
@@ -502,6 +521,7 @@ class LabRoomScene extends Phaser.Scene {
         levelIndex: this.levelIndex + 1,
         score: this.score,
         startTime: this.startTime,
+        playerName: this.playerName,
       });
     }
   }
@@ -544,10 +564,10 @@ class LabRoomScene extends Phaser.Scene {
       return;
     }
 
-    this.dialogueName.setText(line.speaker);
+    this.dialogueName.setText(line.speaker === 'You' ? this.playerName : line.speaker);
     if (line.portraitColor) this.portraitBox.setFillStyle(line.portraitColor);
 
-    this.currentFullText = line.text;
+    this.currentFullText = line.text.replace(/\{player\}/g, this.playerName);
     this.dialogueBody.setText('');
     this.isTyping = true;
 
@@ -555,11 +575,11 @@ class LabRoomScene extends Phaser.Scene {
     this.typeTimer?.remove();
     this.typeTimer = this.time.addEvent({
       delay: 20,
-      repeat: line.text.length - 1,
+      repeat: this.currentFullText.length - 1,
       callback: () => {
         i++;
-        this.dialogueBody.setText(line.text.slice(0, i));
-        if (i >= line.text.length) this.isTyping = false;
+        this.dialogueBody.setText(this.currentFullText.slice(0, i));
+        if (i >= this.currentFullText.length) this.isTyping = false;
       },
     });
   }
