@@ -2,7 +2,7 @@ import { ALL_LEVELS } from './levels';
 
 export interface AudioSettings {
   muted: boolean;
-  volume: number; // 0 to 100
+  volume: number; // 0 - 100
 }
 
 export const audioSettings: AudioSettings = {
@@ -10,125 +10,397 @@ export const audioSettings: AudioSettings = {
   volume: 80,
 };
 
-interface OptionsCallbacks {
+export interface OptionsMenuCallbacks {
   onClose: () => void;
   onSelectLevel: (levelIndex: number) => void;
   onExitToMenu: () => void;
 }
 
-const STORY_SUMMARY = `
-  Your cat has gone missing. Following clues from its collar signal, you enter a mysterious laboratory owned by Dr. NULL—an elderly scientist grieving the loss of his own support cat.
-  <br /><br />
-  Trapped inside, you must explore 6 sectors, solve puzzles to earn keys (3 keys unlock each door), and uncover the truth behind <b>Project ECHO</b> and the unstable <b>ECHO Cat</b>.
-`;
+export function openOptionsMenu(callbacks: OptionsMenuCallbacks) {
+  closeOptionsMenu();
 
-export function openOptionsMenu(callbacks: OptionsCallbacks): () => void {
-  const overlay = document.createElement('div');
-  overlay.style.cssText = `
-    position: fixed; inset: 0; background: rgba(0, 0, 0, 0.78);
-    display: flex; align-items: center; justify-content: center;
-    z-index: 10000; font-family: monospace; color: #f8fafc;
+  const style = document.createElement('style');
+  style.id = 'kat-options-style';
+  style.textContent = `
+    #kat-options-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      background: rgba(3, 6, 13, 0.78);
+      backdrop-filter: blur(3px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      font-family: Georgia, "Times New Roman", serif;
+      color: #f5efe2;
+    }
+
+    .kat-opt-panel {
+      width: min(92vw, 560px);
+      background: rgba(6, 12, 24, 0.94);
+      border-top: 2px solid rgba(226, 214, 190, 0.65);
+      border-bottom: 2px solid rgba(226, 214, 190, 0.65);
+      padding: 26px 28px 24px;
+      position: relative;
+      box-shadow: 0 18px 48px rgba(0, 0, 0, 0.75);
+    }
+
+    .kat-opt-panel::before,
+    .kat-opt-panel::after {
+      content: "◇";
+      position: absolute;
+      left: 50%;
+      transform: translateX(-50%);
+      color: #e6dcc8;
+      font-size: 16px;
+      line-height: 1;
+      text-shadow: 0 0 10px #000;
+    }
+    .kat-opt-panel::before { top: -9px; }
+    .kat-opt-panel::after { bottom: -9px; }
+
+    .kat-opt-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 18px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid rgba(226, 214, 190, 0.25);
+    }
+
+    .kat-opt-title {
+      font-size: 1.35rem;
+      font-weight: 700;
+      letter-spacing: 0.24em;
+      text-transform: uppercase;
+      color: #f5efe2;
+      text-shadow: 0 2px 8px rgba(0, 0, 0, 0.9);
+    }
+
+    .kat-opt-back {
+      position: relative;
+      appearance: none;
+      background: transparent;
+      border: 1px solid rgba(226, 214, 190, 0.45);
+      color: #e6dcc8;
+      font-family: inherit;
+      font-size: 0.85rem;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      padding: 7px 14px;
+      cursor: pointer;
+      transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+    }
+
+    .kat-opt-back:hover,
+    .kat-opt-back:focus-visible {
+      outline: none;
+      background: #f3ead8;
+      color: #241c12;
+      border-color: #9e8762;
+    }
+
+    .kat-opt-audio-box {
+      border-top: 1px solid rgba(226, 214, 190, 0.35);
+      border-bottom: 1px solid rgba(226, 214, 190, 0.35);
+      background: rgba(10, 18, 34, 0.72);
+      padding: 16px 18px;
+      margin-bottom: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .kat-opt-audio-label {
+      font-size: 0.8rem;
+      font-weight: 700;
+      letter-spacing: 0.22em;
+      text-transform: uppercase;
+      color: #e6dcc8;
+    }
+
+    .kat-opt-mute-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 0.98rem;
+      letter-spacing: 0.08em;
+      cursor: pointer;
+    }
+
+    .kat-opt-mute-row input {
+      width: 16px;
+      height: 16px;
+      accent-color: #f3ead8;
+      cursor: pointer;
+    }
+
+    .kat-opt-vol-row {
+      display: grid;
+      grid-template-columns: auto 1fr auto;
+      align-items: center;
+      gap: 14px;
+      font-size: 0.95rem;
+      letter-spacing: 0.08em;
+    }
+
+    .kat-opt-slider {
+      appearance: none;
+      width: 100%;
+      height: 4px;
+      background: rgba(226, 214, 190, 0.3);
+      outline: none;
+      cursor: pointer;
+    }
+
+    .kat-opt-slider::-webkit-slider-thumb {
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      background: #f3ead8;
+      border: 1px solid #9e8762;
+      cursor: pointer;
+    }
+
+    .kat-opt-vol-val {
+      min-width: 44px;
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+      color: #e6dcc8;
+    }
+
+    .kat-opt-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .kat-opt-btn {
+      position: relative;
+      appearance: none;
+      width: 100%;
+      background: transparent;
+      border: 2px solid transparent;
+      color: #f5efe2;
+      font-family: inherit;
+      font-size: 1.05rem;
+      font-weight: 700;
+      letter-spacing: 0.22em;
+      text-transform: uppercase;
+      text-align: center;
+      padding: 14px 42px;
+      cursor: pointer;
+      text-shadow: 0 2px 8px rgba(0, 0, 0, 0.9);
+      transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+    }
+
+    .kat-opt-btn:hover,
+    .kat-opt-btn:focus-visible {
+      outline: none;
+      background: #f3ead8;
+      color: #241c12;
+      border-color: #9e8762;
+      text-shadow: none;
+      box-shadow: inset 0 0 0 1px #fffdf7, 0 4px 18px rgba(0, 0, 0, 0.5);
+    }
+
+    .kat-opt-btn:hover::before,
+    .kat-opt-btn:focus-visible::before {
+      content: "❖";
+      position: absolute;
+      left: 18px;
+      top: 50%;
+      transform: translateY(-50%);
+      color: #5b4628;
+      font-size: 1.1rem;
+    }
+
+    .kat-opt-btn.danger {
+      color: #f3b5a8;
+    }
+
+    .kat-opt-btn.danger:hover,
+    .kat-opt-btn.danger:focus-visible {
+      color: #241c12;
+    }
+
+    .kat-opt-subview {
+      display: none;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .kat-opt-subview.active {
+      display: flex;
+    }
+
+    .kat-opt-level-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    .kat-opt-level-btn {
+      appearance: none;
+      background: rgba(10, 18, 34, 0.72);
+      border: 1px solid rgba(226, 214, 190, 0.35);
+      color: #f5efe2;
+      font-family: inherit;
+      font-size: 0.9rem;
+      letter-spacing: 0.1em;
+      padding: 12px 10px;
+      text-align: left;
+      cursor: pointer;
+      transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+    }
+
+    .kat-opt-level-btn:hover,
+    .kat-opt-level-btn:focus-visible {
+      outline: none;
+      background: #f3ead8;
+      color: #241c12;
+      border-color: #9e8762;
+    }
+
+    .kat-opt-summary {
+      font-size: 0.95rem;
+      line-height: 1.65;
+      color: #e6dcc8;
+      background: rgba(10, 18, 34, 0.72);
+      border-top: 1px solid rgba(226, 214, 190, 0.35);
+      border-bottom: 1px solid rgba(226, 214, 190, 0.35);
+      padding: 14px 16px;
+    }
   `;
+  document.head.appendChild(style);
 
-  const levelButtons = ALL_LEVELS.map(
+  const levelButtonsHtml = ALL_LEVELS.map(
     (lvl, idx) =>
-      `<button data-level="${idx}" style="text-align:left; padding:8px 10px; background:#1e293b; color:#e2e8f0; border:1px solid #334155; border-radius:4px; cursor:pointer;">${lvl.name}</button>`
+      `<button type="button" class="kat-opt-level-btn" data-level="${idx}">Room ${idx + 1} — ${lvl.name}</button>`
   ).join('');
 
-  overlay.innerHTML = `
-    <div style="background:#0f172a; border:3px solid #38bdf8; border-radius:8px; padding:20px; width:420px; max-height:90vh; overflow-y:auto;">
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
-        <div style="font-size:16px; font-weight:bold; color:#38bdf8;">OPTIONS</div>
-        <button id="opt-back" style="padding:5px 10px; background:#334155; color:#fff; border:none; border-radius:4px; cursor:pointer;">← Go Back</button>
+  const savedSummary = JSON.parse(localStorage.getItem('kat_summary') || '{}');
+
+  const backdrop = document.createElement('div');
+  backdrop.id = 'kat-options-backdrop';
+  backdrop.innerHTML = `
+    <div class="kat-opt-panel" role="dialog" aria-modal="true" aria-label="Options">
+      <div class="kat-opt-header">
+        <div class="kat-opt-title" id="kat-opt-heading">Options</div>
+        <button type="button" class="kat-opt-back" id="kat-opt-back">← Go Back</button>
       </div>
 
-      <!-- Main Tabs View -->
-      <div id="view-main" style="display:flex; flex-direction:column; gap:10px;">
-        <!-- Audio -->
-        <div style="background:#1e293b; padding:12px; border-radius:6px;">
-          <div style="font-weight:bold; margin-bottom:8px; color:#93c5fd;">Audio</div>
-          <label style="display:flex; align-items:center; gap:8px; margin-bottom:8px; cursor:pointer;">
-            <input id="opt-mute" type="checkbox" ${audioSettings.muted ? 'checked' : ''} />
+      <div id="kat-opt-main">
+        <div class="kat-opt-audio-box">
+          <div class="kat-opt-audio-label">Audio</div>
+          <label class="kat-opt-mute-row">
+            <input type="checkbox" id="kat-opt-mute" ${audioSettings.muted ? 'checked' : ''} />
             <span>Mute Audio</span>
           </label>
-          <div style="display:flex; align-items:center; gap:10px;">
-            <span style="font-size:12px;">Volume</span>
-            <input id="opt-volume" type="range" min="0" max="100" value="${audioSettings.volume}" style="flex:1;" />
-            <span id="opt-vol-label" style="width:34px; font-size:12px; text-align:right;">${audioSettings.volume}%</span>
+          <div class="kat-opt-vol-row">
+            <span>Volume</span>
+            <input
+              type="range"
+              id="kat-opt-volume"
+              class="kat-opt-slider"
+              min="0"
+              max="100"
+              value="${audioSettings.volume}"
+            />
+            <span class="kat-opt-vol-val" id="kat-opt-vol-label">${audioSettings.volume}%</span>
           </div>
         </div>
 
-        <button id="opt-open-levels" style="padding:10px; background:#2563eb; color:#fff; border:none; border-radius:4px; cursor:pointer; font-weight:bold;">Choose Level</button>
-        <button id="opt-open-story" style="padding:10px; background:#7c3aed; color:#fff; border:none; border-radius:4px; cursor:pointer; font-weight:bold;">Story Summary</button>
-        <button id="opt-exit" style="padding:10px; background:#dc2626; color:#fff; border:none; border-radius:4px; cursor:pointer; font-weight:bold;">Exit to Menu</button>
+        <div class="kat-opt-stack">
+          <button type="button" class="kat-opt-btn" data-nav="levels">Choose Level</button>
+          <button type="button" class="kat-opt-btn" data-nav="summary">Story Summary</button>
+          <button type="button" class="kat-opt-btn danger" data-nav="exit">Exit to Menu</button>
+        </div>
       </div>
 
-      <!-- Level Select View -->
-      <div id="view-levels" style="display:none; flex-direction:column; gap:8px;">
-        <div style="font-weight:bold; color:#93c5fd; margin-bottom:4px;">Choose a Level</div>
-        ${levelButtons}
-        <button id="levels-back" style="margin-top:6px; padding:8px; background:#475569; color:#fff; border:none; border-radius:4px; cursor:pointer;">Back to Options</button>
+      <div id="kat-opt-levels" class="kat-opt-subview">
+        <div class="kat-opt-level-grid">${levelButtonsHtml}</div>
       </div>
 
-      <!-- Story Summary View -->
-      <div id="view-story" style="display:none; flex-direction:column; gap:10px;">
-        <div style="font-weight:bold; color:#c4b5fd;">Story Summary</div>
-        <div style="background:#1e293b; padding:12px; border-radius:6px; line-height:1.5; font-size:13px;">${STORY_SUMMARY}</div>
-        <button id="story-back" style="padding:8px; background:#475569; color:#fff; border:none; border-radius:4px; cursor:pointer;">Back to Options</button>
+      <div id="kat-opt-summary" class="kat-opt-subview">
+        <div class="kat-opt-summary">
+          Levels Completed: ${savedSummary.levelsCleared ?? 0} / ${ALL_LEVELS.length}<br />
+          Best Score: ${savedSummary.bestScore ?? 0}<br />
+          Secrets Found: ${savedSummary.secretsFound ?? 0}<br />
+          Player Name: ${localStorage.getItem('kat_player_name') || 'Subject'}
+        </div>
       </div>
     </div>
   `;
+  document.body.appendChild(backdrop);
 
-  document.body.appendChild(overlay);
+  const heading = backdrop.querySelector('#kat-opt-heading') as HTMLDivElement;
+  const mainView = backdrop.querySelector('#kat-opt-main') as HTMLDivElement;
+  const levelsView = backdrop.querySelector('#kat-opt-levels') as HTMLDivElement;
+  const summaryView = backdrop.querySelector('#kat-opt-summary') as HTMLDivElement;
+  const backBtn = backdrop.querySelector('#kat-opt-back') as HTMLButtonElement;
+  const muteInput = backdrop.querySelector('#kat-opt-mute') as HTMLInputElement;
+  const volumeInput = backdrop.querySelector('#kat-opt-volume') as HTMLInputElement;
+  const volumeLabel = backdrop.querySelector('#kat-opt-vol-label') as HTMLSpanElement;
 
-  const viewMain = overlay.querySelector('#view-main') as HTMLDivElement;
-  const viewLevels = overlay.querySelector('#view-levels') as HTMLDivElement;
-  const viewStory = overlay.querySelector('#view-story') as HTMLDivElement;
+  let subview: 'main' | 'levels' | 'summary' = 'main';
 
-  const showView = (view: 'main' | 'levels' | 'story') => {
-    viewMain.style.display = view === 'main' ? 'flex' : 'none';
-    viewLevels.style.display = view === 'levels' ? 'flex' : 'none';
-    viewStory.style.display = view === 'story' ? 'flex' : 'none';
+  const setSubview = (next: 'main' | 'levels' | 'summary') => {
+    subview = next;
+    mainView.style.display = next === 'main' ? '' : 'none';
+    levelsView.classList.toggle('active', next === 'levels');
+    summaryView.classList.toggle('active', next === 'summary');
+    heading.textContent =
+      next === 'levels' ? 'Choose Level' : next === 'summary' ? 'Story Summary' : 'Options';
   };
-
-  const close = () => {
-    overlay.remove();
-    callbacks.onClose();
-  };
-
-  // Audio controls
-  const muteInput = overlay.querySelector('#opt-mute') as HTMLInputElement;
-  const volInput = overlay.querySelector('#opt-volume') as HTMLInputElement;
-  const volLabel = overlay.querySelector('#opt-vol-label') as HTMLSpanElement;
 
   muteInput.addEventListener('change', () => {
     audioSettings.muted = muteInput.checked;
-  });
-  volInput.addEventListener('input', () => {
-    audioSettings.volume = Number(volInput.value);
-    volLabel.textContent = `${audioSettings.volume}%`;
+    callbacks.onClose();
   });
 
-  // Navigation buttons
-  overlay.querySelector('#opt-back')?.addEventListener('click', close);
-  overlay.querySelector('#opt-open-levels')?.addEventListener('click', () => showView('levels'));
-  overlay.querySelector('#opt-open-story')?.addEventListener('click', () => showView('story'));
-  overlay.querySelector('#levels-back')?.addEventListener('click', () => showView('main'));
-  overlay.querySelector('#story-back')?.addEventListener('click', () => showView('main'));
-
-  overlay.querySelector('#opt-exit')?.addEventListener('click', () => {
-    overlay.remove();
-    callbacks.onExitToMenu();
+  volumeInput.addEventListener('input', () => {
+    const val = Number(volumeInput.value);
+    audioSettings.volume = val;
+    volumeLabel.textContent = `${val}%`;
+    callbacks.onClose();
   });
 
-  // Level buttons
-  overlay.querySelectorAll('button[data-level]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const idx = Number((btn as HTMLButtonElement).dataset.level);
-      overlay.remove();
+  backBtn.addEventListener('click', () => {
+    if (subview !== 'main') {
+      setSubview('main');
+      return;
+    }
+    closeOptionsMenu();
+    callbacks.onClose();
+  });
+
+  backdrop.addEventListener('click', (e) => {
+    const target = e.target as HTMLElement | null;
+    const navBtn = target?.closest('.kat-opt-btn') as HTMLButtonElement | null;
+    if (navBtn) {
+      const nav = navBtn.dataset.nav;
+      if (nav === 'levels') setSubview('levels');
+      else if (nav === 'summary') setSubview('summary');
+      else if (nav === 'exit') {
+        closeOptionsMenu();
+        callbacks.onExitToMenu();
+      }
+      return;
+    }
+
+    const levelBtn = target?.closest('.kat-opt-level-btn') as HTMLButtonElement | null;
+    if (levelBtn) {
+      const idx = Number(levelBtn.dataset.level);
+      closeOptionsMenu();
       callbacks.onSelectLevel(idx);
-    });
+    }
   });
+}
 
-  return close;
+export function closeOptionsMenu() {
+  document.getElementById('kat-options-backdrop')?.remove();
+  document.getElementById('kat-options-style')?.remove();
 }

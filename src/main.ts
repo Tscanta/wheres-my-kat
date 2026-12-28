@@ -7,12 +7,43 @@ import { mountMenuOverlay, unmountMenuOverlay } from './game/menuOverlay';
 import { mountNamePrompt, unmountNamePrompt } from './game/namePrompt';
 import {
   isImageMedia,
-  mountCutsceneImage,
+  mountCutsceneSequence,
   resolveAssetUrl,
   unmountCutsceneImage,
+  type CutsceneSlide,
 } from './game/cutsceneMedia';
+import { createPlayerAnimations, preloadPlayerSprites } from './game/playerSprite';
 
 type StageMode = 'menu' | 'cutscene' | 'gameplay';
+
+const INTRO_SLIDES: CutsceneSlide[] = [
+  {
+    src: 'assets/cutscenes/scene1.jpg',
+    durationMs: 8500,
+    caption:
+      'Kat vanished from the lab, {player}. The security logs went dark—and something is still watching from the vents.',
+  },
+  {
+    src: 'assets/cutscenes/scene2.jpg',
+    durationMs: 5000,
+    caption: 'Every door in the facility was sealed from the inside.',
+  },
+  {
+    src: 'assets/cutscenes/scene3.jpg',
+    durationMs: 5000,
+    caption: 'Scraps of notes and blinking eyes were all that remained.',
+  },
+  {
+    src: 'assets/cutscenes/scene4.jpg',
+    durationMs: 5000,
+    caption: 'Find the keys, solve what they left behind.',
+  },
+  {
+    src: 'assets/cutscenes/scene5.jpg',
+    durationMs: 5000,
+    caption: 'Time to step into Room 1.',
+  },
+];
 
 function formatTime(ms: number): string {
   const totalSec = Math.floor(ms / 1000);
@@ -179,7 +210,9 @@ class StartMenuScene extends Phaser.Scene {
           onContinue: (playerName) => {
             this.input.enabled = true;
             this.scene.start('CutsceneScene', {
-              src: 'assets/cutscenes/scene1.jpg',
+              src: INTRO_SLIDES[0].src,
+              slides: INTRO_SLIDES,
+              playerName,
               nextScene: 'LabRoomScene',
               nextData: {
                 levelIndex: 0,
@@ -213,7 +246,9 @@ class StartMenuScene extends Phaser.Scene {
 // SCENE 1.5: FULL-SCREEN CUTSCENE
 // =========================================================
 class CutsceneScene extends Phaser.Scene {
-  private src = 'assets/cutscenes/scene1.png';
+  private src = 'assets/cutscenes/scene1.jpg';
+  private slides: CutsceneSlide[] = [];
+  private playerName = 'Subject';
   private nextScene = 'LabRoomScene';
   private nextData: Record<string, unknown> = { levelIndex: 0, score: 0, startTime: Date.now() };
 
@@ -221,14 +256,22 @@ class CutsceneScene extends Phaser.Scene {
     super('CutsceneScene');
   }
 
-  init(data: { src?: string; nextScene?: string; nextData?: Record<string, unknown> }) {
+  init(data: {
+    src?: string;
+    slides?: CutsceneSlide[];
+    playerName?: string;
+    nextScene?: string;
+    nextData?: Record<string, unknown>;
+  }) {
     if (data.src) this.src = data.src;
+    this.slides = data.slides ?? [];
+    if (data.playerName) this.playerName = data.playerName;
     if (data.nextScene) this.nextScene = data.nextScene;
     if (data.nextData) this.nextData = data.nextData;
   }
 
   create() {
-    const mediaSrc = this.src || 'assets/cutscenes/scene1.png';
+    const mediaSrc = this.slides[0]?.src || this.src || 'assets/cutscenes/scene1.jpg';
     setStageMode('cutscene', mediaSrc);
 
     const finish = () => {
@@ -237,9 +280,13 @@ class CutsceneScene extends Phaser.Scene {
     };
 
     if (isImageMedia(mediaSrc)) {
-      mountCutsceneImage({
-        src: mediaSrc,
-        durationMs: 600000,
+      const sequenceSlides: CutsceneSlide[] = this.slides.length
+        ? this.slides
+        : [{ src: mediaSrc, durationMs: 600000 }];
+
+      mountCutsceneSequence({
+        slides: sequenceSlides,
+        playerName: this.playerName,
         onComplete: finish,
       });
     } else {
@@ -281,7 +328,7 @@ class LabRoomScene extends Phaser.Scene {
   private playerName = 'Subject';
   private gameFinished = false;
 
-  private player!: Phaser.GameObjects.Rectangle;
+  private player!: Phaser.GameObjects.Sprite;
   private door!: Phaser.GameObjects.Rectangle;
   private statusText!: Phaser.GameObjects.Text;
   private timerText!: Phaser.GameObjects.Text;
@@ -320,6 +367,10 @@ class LabRoomScene extends Phaser.Scene {
     this.targetPos = null;
     this.pendingAction = null;
     this.solvedIds.clear();
+  }
+
+  preload() {
+    preloadPlayerSprites(this);
   }
 
   private get level(): LevelConfig {
@@ -440,8 +491,12 @@ class LabRoomScene extends Phaser.Scene {
       });
     });
 
-    // Player
-    this.player = this.add.rectangle(lvl.playerStart.x, lvl.playerStart.y, 26, 26, 0xfacc15);
+    // Player sprite
+    createPlayerAnimations(this);
+    this.player = this.add
+      .sprite(lvl.playerStart.x, lvl.playerStart.y, 'player-idle-1')
+      .setDisplaySize(44, 44);
+    this.player.play('player-idle');
 
     this.buildDialogueUI();
 
@@ -487,6 +542,9 @@ class LabRoomScene extends Phaser.Scene {
     if (dist <= speed) {
       this.player.setPosition(this.targetPos.x, this.targetPos.y);
       this.targetPos = null;
+      if (this.player.anims.currentAnim?.key !== 'player-idle') {
+        this.player.play('player-idle');
+      }
       if (this.pendingAction) {
         const fn = this.pendingAction;
         this.pendingAction = null;
@@ -495,6 +553,12 @@ class LabRoomScene extends Phaser.Scene {
     } else {
       this.player.x += (dx / dist) * speed;
       this.player.y += (dy / dist) * speed;
+      if (Math.abs(dx) > 0.5) {
+        this.player.setFlipX(dx < 0);
+      }
+      if (this.player.anims.currentAnim?.key !== 'player-move') {
+        this.player.play('player-move');
+      }
     }
   }
 
