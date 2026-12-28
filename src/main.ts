@@ -13,8 +13,9 @@ import {
   type CutsceneSlide,
 } from './game/cutsceneMedia';
 import { createPlayerAnimations, preloadPlayerSprites } from './game/playerSprite';
-
+import { mountLevelTitleCard, unmountLevelTitleCard } from './game/levelTitleCard';
 type StageMode = 'menu' | 'cutscene' | 'gameplay';
+import { openPuzzleModalUI, unmountPuzzleModal } from './game/puzzleModal';
 
 const INTRO_SLIDES: CutsceneSlide[] = [
   {
@@ -371,6 +372,7 @@ class LabRoomScene extends Phaser.Scene {
 
   preload() {
     preloadPlayerSprites(this);
+    this.load.image('puzzle-comp', resolveAssetUrl('assets/objects/puzzle-comp.jpg'));
   }
 
   private get level(): LevelConfig {
@@ -447,9 +449,16 @@ class LabRoomScene extends Phaser.Scene {
 
     // Spawn room objects from the level file
     lvl.objects.forEach((obj) => {
-      const rect = this.add
-        .rectangle(obj.x, obj.y, obj.width, obj.height, obj.color, obj.isSecret ? 0.18 : 1)
-        .setInteractive({ useHandCursor: true });
+      const rect =
+      obj.kind === 'puzzle'
+        ? this.add
+            .image(obj.x, obj.y, 'puzzle-comp')
+            .setDisplaySize(obj.width, obj.height)
+            .setAlpha(obj.isSecret ? 0.18 : 1)
+            .setInteractive({ useHandCursor: true })
+        : this.add
+            .rectangle(obj.x, obj.y, obj.width, obj.height, obj.color, obj.isSecret ? 0.18 : 1)
+            .setInteractive({ useHandCursor: true });
 
       if (!obj.isSecret) {
         this.add.text(obj.x - obj.width / 2 - 4, obj.y - obj.height / 2 - 18, obj.label, {
@@ -472,7 +481,11 @@ class LabRoomScene extends Phaser.Scene {
             this.openPuzzleModal(obj.puzzle, (pts) => {
               this.solvedIds.add(obj.puzzle!.id);
               this.score += pts;
-              rect.setAlpha(1).setFillStyle(obj.isSecret ? 0xf59e0b : 0x22c55e);
+              if (rect instanceof Phaser.GameObjects.Image) {
+                rect.setAlpha(1).setTint(obj.isSecret ? 0xf59e0b : 0x22c55e);
+              } else {
+                rect.setAlpha(1).setFillStyle(obj.isSecret ? 0xf59e0b : 0x22c55e);
+              }
 
               if (obj.grantsKey) {
                 this.keys++;
@@ -499,6 +512,19 @@ class LabRoomScene extends Phaser.Scene {
     this.player.play('player-idle');
 
     this.buildDialogueUI();
+    this.isOverlayOpen = true;
+    mountLevelTitleCard({
+      levelNumber: lvl.id,
+      levelName: lvl.name,
+      unlockDelayMs: 2000, // change to 2000 for 2 seconds
+      onDismiss: () => {
+        this.isOverlayOpen = false;
+      },
+    });
+
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      unmountLevelTitleCard();
+    });
 
     // Floor click-to-move
     this.input.on('pointerdown', (pointer: Phaser.Input.Pointer, currentlyOver: Phaser.GameObjects.GameObject[]) => {
