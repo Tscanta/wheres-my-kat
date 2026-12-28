@@ -14,8 +14,10 @@ import {
 } from './game/cutsceneMedia';
 import { createPlayerAnimations, preloadPlayerSprites } from './game/playerSprite';
 import { mountLevelTitleCard, unmountLevelTitleCard } from './game/levelTitleCard';
-type StageMode = 'menu' | 'cutscene' | 'gameplay';
 import { openPuzzleModalUI, unmountPuzzleModal } from './game/puzzleModal';
+import { openGameCompleteModal, unmountGameCompleteModal } from './game/gameCompleteModal';
+
+type StageMode = 'menu' | 'cutscene' | 'gameplay';
 
 const INTRO_SLIDES: CutsceneSlide[] = [
   {
@@ -325,6 +327,7 @@ class CutsceneScene extends Phaser.Scene {
 class LabRoomScene extends Phaser.Scene {
   private levelIndex = 0;
   private score = 0;
+  private secretsFound = 0;
   private startTime = 0;
   private playerName = 'Subject';
   private gameFinished = false;
@@ -356,9 +359,16 @@ class LabRoomScene extends Phaser.Scene {
     super('LabRoomScene');
   }
 
-  init(data: { levelIndex?: number; score?: number; startTime?: number; playerName?: string }) {
+  init(data: {
+    levelIndex?: number;
+    score?: number;
+    secretsFound?: number;
+    startTime?: number;
+    playerName?: string;
+  }) {
     this.levelIndex = data.levelIndex ?? 0;
     this.score = data.score ?? 0;
+    this.secretsFound = data.secretsFound ?? 0;
     this.startTime = data.startTime ?? Date.now();
     this.playerName =
       data.playerName?.trim() || localStorage.getItem('kat_player_name') || 'Subject';
@@ -418,6 +428,7 @@ class LabRoomScene extends Phaser.Scene {
           this.scene.restart({
             levelIndex: idx,
             score: this.score,
+            secretsFound: this.secretsFound,
             startTime: this.startTime,
             playerName: this.playerName,
           });
@@ -449,16 +460,16 @@ class LabRoomScene extends Phaser.Scene {
 
     // Spawn room objects from the level file
     lvl.objects.forEach((obj) => {
-      const rect =
-      obj.kind === 'puzzle'
-        ? this.add
-            .image(obj.x, obj.y, 'puzzle-comp')
-            .setDisplaySize(obj.width, obj.height)
-            .setAlpha(obj.isSecret ? 0.18 : 1)
-            .setInteractive({ useHandCursor: true })
-        : this.add
-            .rectangle(obj.x, obj.y, obj.width, obj.height, obj.color, obj.isSecret ? 0.18 : 1)
-            .setInteractive({ useHandCursor: true });
+      const objView =
+        obj.kind === 'puzzle'
+          ? this.add
+              .image(obj.x, obj.y, 'puzzle-comp')
+              .setDisplaySize(obj.width, obj.height)
+              .setAlpha(obj.isSecret ? 0.18 : 1)
+              .setInteractive({ useHandCursor: true })
+          : this.add
+              .rectangle(obj.x, obj.y, obj.width, obj.height, obj.color, obj.isSecret ? 0.18 : 1)
+              .setInteractive({ useHandCursor: true });
 
       if (!obj.isSecret) {
         this.add.text(obj.x - obj.width / 2 - 4, obj.y - obj.height / 2 - 18, obj.label, {
@@ -467,7 +478,7 @@ class LabRoomScene extends Phaser.Scene {
         });
       }
 
-      rect.on('pointerdown', () => {
+      objView.on('pointerdown', () => {
         if (this.isOverlayOpen) return;
         this.targetPos = { x: obj.x, y: obj.y + obj.height / 2 + 22 };
         this.pendingAction = () => {
@@ -481,10 +492,13 @@ class LabRoomScene extends Phaser.Scene {
             this.openPuzzleModal(obj.puzzle, (pts) => {
               this.solvedIds.add(obj.puzzle!.id);
               this.score += pts;
-              if (rect instanceof Phaser.GameObjects.Image) {
-                rect.setAlpha(1).setTint(obj.isSecret ? 0xf59e0b : 0x22c55e);
+              if (obj.isSecret) {
+                this.secretsFound++;
+              }
+              if (objView instanceof Phaser.GameObjects.Image) {
+                objView.setAlpha(1).setTint(obj.isSecret ? 0xf59e0b : 0x22c55e);
               } else {
-                rect.setAlpha(1).setFillStyle(obj.isSecret ? 0xf59e0b : 0x22c55e);
+                objView.setAlpha(1).setFillStyle(obj.isSecret ? 0xf59e0b : 0x22c55e);
               }
 
               if (obj.grantsKey) {
@@ -494,7 +508,9 @@ class LabRoomScene extends Phaser.Scene {
               const secretMsg = obj.isSecret ? 'SECRET FOUND! ' : '';
               if (this.keys >= lvl.requiredKeys) {
                 this.door.setFillStyle(0x22c55e);
-                this.updateHUD(`${secretMsg}+${pts} pts! Door unlocked (${this.keys}/${lvl.requiredKeys} keys).`);
+                this.updateHUD(
+                  `${secretMsg}+${pts} pts! Door unlocked (${this.keys}/${lvl.requiredKeys} keys).`
+                );
               } else {
                 this.updateHUD(`${secretMsg}+${pts} pts! Got 1 key (${this.keys}/${lvl.requiredKeys}).`);
               }
@@ -512,34 +528,43 @@ class LabRoomScene extends Phaser.Scene {
     this.player.play('player-idle');
 
     this.buildDialogueUI();
+
     this.isOverlayOpen = true;
     mountLevelTitleCard({
       levelNumber: lvl.id,
       levelName: lvl.name,
-      unlockDelayMs: 2000, // change to 2000 for 2 seconds
+      unlockDelayMs: 1500,
       onDismiss: () => {
         this.isOverlayOpen = false;
+        if (lvl.introDialogue.length > 0) {
+          this.startDialogue(lvl.introDialogue);
+        }
       },
     });
 
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       unmountLevelTitleCard();
+      unmountPuzzleModal();
+      unmountGameCompleteModal();
     });
 
     // Floor click-to-move
-    this.input.on('pointerdown', (pointer: Phaser.Input.Pointer, currentlyOver: Phaser.GameObjects.GameObject[]) => {
-      if (this.isOverlayOpen) {
-        if (this.dialogueGroup.visible) this.advanceDialogue();
-        return;
-      }
-      if (currentlyOver.length > 0) return;
+    this.input.on(
+      'pointerdown',
+      (pointer: Phaser.Input.Pointer, currentlyOver: Phaser.GameObjects.GameObject[]) => {
+        if (this.isOverlayOpen) {
+          if (this.dialogueGroup.visible) this.advanceDialogue();
+          return;
+        }
+        if (currentlyOver.length > 0) return;
 
-      this.targetPos = {
-        x: Phaser.Math.Clamp(pointer.x, 40, 600),
-        y: Phaser.Math.Clamp(pointer.y, 44, 315),
-      };
-      this.pendingAction = null;
-    });
+        this.targetPos = {
+          x: Phaser.Math.Clamp(pointer.x, 40, 600),
+          y: Phaser.Math.Clamp(pointer.y, 44, 315),
+        };
+        this.pendingAction = null;
+      }
+    );
 
     // Door click
     this.door.on('pointerdown', () => {
@@ -547,11 +572,6 @@ class LabRoomScene extends Phaser.Scene {
       this.targetPos = { x: lvl.doorPos.x - 42, y: lvl.doorPos.y };
       this.pendingAction = () => this.tryDoor();
     });
-
-    // Opening VN story beat for this level
-    if (lvl.introDialogue.length > 0) {
-      this.startDialogue(lvl.introDialogue);
-    }
   }
 
   update(_time: number, delta: number) {
@@ -610,6 +630,7 @@ class LabRoomScene extends Phaser.Scene {
       this.scene.restart({
         levelIndex: this.levelIndex + 1,
         score: this.score,
+        secretsFound: this.secretsFound,
         startTime: this.startTime,
         playerName: this.playerName,
       });
@@ -621,13 +642,20 @@ class LabRoomScene extends Phaser.Scene {
     this.portraitBox = this.add.rectangle(560, 198, 96, 96, 0x10b981).setStrokeStyle(3, 0xe2e8f0);
     const pText = this.add.text(522, 190, 'PORTRAIT', { fontSize: '12px', color: '#0f172a' });
 
-    this.dialogueName = this.add.text(38, 246, '', { fontSize: '14px', color: '#38bdf8', fontStyle: 'bold' });
+    this.dialogueName = this.add.text(38, 246, '', {
+      fontSize: '14px',
+      color: '#38bdf8',
+      fontStyle: 'bold',
+    });
     this.dialogueBody = this.add.text(38, 270, '', {
       fontSize: '14px',
       color: '#f8fafc',
       wordWrap: { width: 550 },
     });
-    const nextHint = this.add.text(496, 324, 'Click to continue ▾', { fontSize: '11px', color: '#94a3b8' });
+    const nextHint = this.add.text(496, 324, 'Click to continue ▾', {
+      fontSize: '11px',
+      color: '#94a3b8',
+    });
 
     this.dialogueGroup = this.add
       .container(0, 0, [bg, this.portraitBox, pText, this.dialogueName, this.dialogueBody, nextHint])
@@ -686,58 +714,15 @@ class LabRoomScene extends Phaser.Scene {
 
   private openPuzzleModal(puzzle: PuzzleData, onSolved: (earnedPoints: number) => void) {
     this.isOverlayOpen = true;
-    let hintUsed = false;
-
-    const overlay = document.createElement('div');
-    overlay.style.cssText = `
-      position: fixed; inset: 0; background: rgba(0,0,0,0.65);
-      display: flex; align-items: center; justify-content: center;
-      z-index: 9999; font-family: monospace;
-    `;
-    overlay.innerHTML = `
-      <div style="background:#0f172a; border:3px solid #3b82f6; border-radius:8px; padding:20px; width:380px; color:#f8fafc;">
-        <div style="color:#60a5fa; font-weight:bold; margin-bottom:8px;">${puzzle.title}</div>
-        <div style="margin-bottom:14px; line-height:1.4;">${puzzle.prompt}</div>
-        <input id="p-input" type="text" placeholder="Type answer..." autocomplete="off"
-          style="width:100%; box-sizing:border-box; padding:8px; background:#1e293b; color:#fff; border:1px solid #475569; border-radius:4px; margin-bottom:10px;" />
-        <div id="p-feedback" style="min-height:18px; font-size:12px; color:#fbbf24; margin-bottom:12px;"></div>
-        <div style="display:flex; gap:8px; justify-content:space-between;">
-          <button id="p-hint" style="padding:6px 10px; background:#334155; color:#e2e8f0; border:none; border-radius:4px; cursor:pointer;">Hint (-25)</button>
-          <div style="display:flex; gap:8px;">
-            <button id="p-close" style="padding:6px 10px; background:#475569; color:#fff; border:none; border-radius:4px; cursor:pointer;">Close</button>
-            <button id="p-submit" style="padding:6px 12px; background:#2563eb; color:#fff; border:none; border-radius:4px; cursor:pointer; font-weight:bold;">Submit</button>
-          </div>
-        </div>
-      </div>
-    `;
-    document.body.appendChild(overlay);
-
-    const input = overlay.querySelector('#p-input') as HTMLInputElement;
-    const feedback = overlay.querySelector('#p-feedback') as HTMLDivElement;
-    input.focus();
-
-    const close = () => {
-      overlay.remove();
-      this.isOverlayOpen = false;
-    };
-    const submit = () => {
-      if (input.value.trim().toLowerCase() === puzzle.answer.toLowerCase()) {
-        const earned = Math.max(0, puzzle.points - (hintUsed ? 25 : 0));
-        close();
+    openPuzzleModalUI({
+      puzzle,
+      onClose: () => {
+        this.isOverlayOpen = false;
+      },
+      onSolved: (earned) => {
+        this.isOverlayOpen = false;
         onSolved(earned);
-      } else {
-        feedback.textContent = 'Incorrect. Try again or use a hint.';
-      }
-    };
-
-    overlay.querySelector('#p-submit')?.addEventListener('click', submit);
-    overlay.querySelector('#p-close')?.addEventListener('click', close);
-    overlay.querySelector('#p-hint')?.addEventListener('click', () => {
-      hintUsed = true;
-      feedback.textContent = `Hint: ${puzzle.hint}`;
-    });
-    input.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') submit();
+      },
     });
   }
 
@@ -763,21 +748,47 @@ class LabRoomScene extends Phaser.Scene {
     `;
     document.body.appendChild(overlay);
 
-    const pick = (lines: DialogueLine[]) => {
+    const pick = (label: string, lines: DialogueLine[]) => {
       overlay.remove();
       this.gameFinished = true;
       const finalTime = formatTime(Date.now() - this.startTime);
       this.startDialogue(lines, () => {
         this.updateHUD(`GAME COMPLETE! Final Score: ${this.score} | Time: ${finalTime}`);
+        this.isOverlayOpen = true;
+        openGameCompleteModal({
+          playerName: this.playerName,
+          score: this.score,
+          timeText: finalTime,
+          secretsFound: this.secretsFound,
+          endingLabel: label,
+          onReplay: () => {
+            this.scene.restart({
+              levelIndex: 0,
+              score: 0,
+              secretsFound: 0,
+              startTime: Date.now(),
+              playerName: this.playerName,
+            });
+          },
+          onExitToMenu: () => {
+            this.scene.start('StartMenuScene');
+          },
+        });
       });
     };
 
-    overlay.querySelector('#opt-a')?.addEventListener('click', () => pick(choice.optionA.dialogue));
-    overlay.querySelector('#opt-b')?.addEventListener('click', () => pick(choice.optionB.dialogue));
+    overlay
+      .querySelector('#opt-a')
+      ?.addEventListener('click', () => pick(choice.optionA.label, choice.optionA.dialogue));
+    overlay
+      .querySelector('#opt-b')
+      ?.addEventListener('click', () => pick(choice.optionB.label, choice.optionB.dialogue));
   }
 
   private updateHUD(msg: string) {
-    this.statusText.setText(`Score: ${this.score} | Keys: ${this.keys}/${this.level.requiredKeys} | ${msg}`);
+    this.statusText.setText(
+      `Score: ${this.score} | Keys: ${this.keys}/${this.level.requiredKeys} | ${msg}`
+    );
   }
 }
 
