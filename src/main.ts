@@ -34,6 +34,15 @@ import {
   unmountMasterKey,
   type MasterKeyController,
 } from './game/masterKey';
+import {
+  ACCESS_HALL_DOOR_POS,
+  ACCESS_HALL_DOOR_STOP,
+  ACCESS_HALL_PLAYER_START,
+  getWallInteractPos,
+  isWalkableAccessHall,
+  pickAccessHallSpawns,
+  type WallSlot,
+} from './game/accessHallLayout';
 
 type StageMode = 'menu' | 'cutscene' | 'gameplay';
 
@@ -309,8 +318,8 @@ class CutsceneScene extends Phaser.Scene {
     if (data.src) this.src = data.src;
     this.slides = data.slides ?? [];
     if (data.playerName) this.playerName = data.playerName;
-    if (data.nextScene) this.nextScene = data.nextScene;
     if (data.nextData) this.nextData = data.nextData;
+    if (data.nextScene) this.nextScene = data.nextScene;
   }
 
   create() {
@@ -373,6 +382,9 @@ class LabRoomScene extends Phaser.Scene {
   private gameFinished = false;
   private masterKey?: MasterKeyController;
 
+  private isAccessHall = false;
+  private hallSpawns: Map<string, WallSlot> = new Map();
+
   private player!: Phaser.GameObjects.Sprite;
   private facing: FacingDir = 'down';
   private door!: Phaser.GameObjects.Image;
@@ -415,9 +427,11 @@ class LabRoomScene extends Phaser.Scene {
     this.secretsFound = data.secretsFound ?? 0;
     this.startTime = data.startTime ?? Date.now();
     this.playerName =
-      data.playerName?.trim() || localStorage.getItem('kat_player_name') || 'Subject';
+      data.playerName?.trim() || localStorage.getItem('kat_player_name')?.trim() || '';
     this.gameFinished = false;
     this.facing = 'down';
+    this.isAccessHall = this.levelIndex === 0;
+    this.hallSpawns.clear();
     this.doorOpened = false;
     this.doorOpening = false;
     this.keys = 0;
@@ -429,6 +443,7 @@ class LabRoomScene extends Phaser.Scene {
 
   preload() {
     preloadPlayerSprites(this);
+    this.load.image('access-hall-map', resolveAssetUrl('assets/maps/access-hall.png'));
     this.load.image('puzzle-comp', resolveAssetUrl('assets/objects/puzzle-comp.jpg'));
     this.load.image('door-close', resolveAssetUrl('assets/objects/door_close.png'));
     this.load.image('door-open', resolveAssetUrl('assets/objects/door_open.png'));
@@ -479,8 +494,13 @@ class LabRoomScene extends Phaser.Scene {
     this.sound.mute = audioSettings.muted;
     this.sound.volume = audioSettings.volume / 100;
 
-    // Floor & title
-    this.add.rectangle(320, 180, 600, 320, lvl.floorColor).setStrokeStyle(4, 0x4b5563);
+    // Floor / Map background
+    if (this.isAccessHall) {
+      this.add.image(320, 180, 'access-hall-map').setDisplaySize(640, 360).setDepth(-1);
+    } else {
+      this.add.rectangle(320, 180, 600, 320, lvl.floorColor).setStrokeStyle(4, 0x4b5563);
+    }
+
     this.add.text(32, 26, lvl.name, { fontSize: '14px', color: '#e2e8f0', fontStyle: 'bold' });
 
     // Top-right OPTIONS button + Live Timer
@@ -530,31 +550,50 @@ class LabRoomScene extends Phaser.Scene {
     this.statusText = this.add.text(32, 332, '', { fontSize: '12px', color: '#e5e7eb' });
     this.updateHUD('Click anywhere to move.');
 
-    // Exit door (door_close.png base -> animated swing/swap to door_open.png)
+    // Exit door (front double-door alcove in Level 1)
+    const doorX = this.isAccessHall ? ACCESS_HALL_DOOR_POS.x : lvl.doorPos.x;
+    const doorY = this.isAccessHall ? ACCESS_HALL_DOOR_POS.y : lvl.doorPos.y;
     this.door = this.add
-      .image(lvl.doorPos.x, lvl.doorPos.y, 'door-close')
+      .image(doorX, doorY, 'door-close')
       .setDisplaySize(44, 76)
       .setInteractive({ useHandCursor: true });
-    this.add.text(lvl.doorPos.x - 42, lvl.doorPos.y - 52, lvl.id === 6 ? 'Finish' : 'Next Room', {
+    this.add.text(doorX - 42, doorY - 52, lvl.id === 6 ? 'Finish' : 'Next Room', {
       fontSize: '11px',
       color: '#fca5a5',
     });
 
-    // Spawn room objects from the level file
+    // Spawn room objects (random wall slots for Level 1 computers + secret terminal)
+    const regularPuzzles = lvl.objects.filter((o) => o.kind === 'puzzle' && !o.isSecret);
+    const picked = this.isAccessHall ? pickAccessHallSpawns(regularPuzzles.length) : null;
+    let regularIdx = 0;
+
     lvl.objects.forEach((obj) => {
+      let spawnX = obj.x;
+      let spawnY = obj.y;
+      let slot: WallSlot | undefined;
+
+      if (picked && obj.kind === 'puzzle') {
+        slot = obj.isSecret ? picked.secret : picked.computers[regularIdx++];
+        if (slot) {
+          spawnX = slot.x;
+          spawnY = slot.y;
+          this.hallSpawns.set(obj.puzzle?.id ?? obj.label, slot);
+        }
+      }
+
       const objView =
         obj.kind === 'puzzle'
           ? this.add
-              .image(obj.x, obj.y, 'puzzle-comp')
+              .image(spawnX, spawnY, 'puzzle-comp')
               .setDisplaySize(obj.width, obj.height)
               .setAlpha(obj.isSecret ? 0.18 : 1)
               .setInteractive({ useHandCursor: true })
           : this.add
-              .rectangle(obj.x, obj.y, obj.width, obj.height, obj.color, obj.isSecret ? 0.18 : 1)
+              .rectangle(spawnX, spawnY, obj.width, obj.height, obj.color, obj.isSecret ? 0.18 : 1)
               .setInteractive({ useHandCursor: true });
 
       if (!obj.isSecret) {
-        this.add.text(obj.x - obj.width / 2 - 4, obj.y - obj.height / 2 - 18, obj.label, {
+        this.add.text(spawnX - obj.width / 2 - 4, spawnY - obj.height / 2 - 18, obj.label, {
           fontSize: '11px',
           color: '#e2e8f0',
         });
@@ -562,7 +601,9 @@ class LabRoomScene extends Phaser.Scene {
 
       objView.on('pointerdown', () => {
         if (this.isOverlayOpen) return;
-        this.targetPos = { x: obj.x, y: obj.y + obj.height / 2 + 22 };
+        this.targetPos = slot
+          ? getWallInteractPos(slot)
+          : { x: spawnX, y: spawnY + obj.height / 2 + 22 };
         this.pendingAction = () => {
           if (obj.kind === 'story' && obj.dialogue) {
             this.startDialogue(obj.dialogue);
@@ -595,9 +636,11 @@ class LabRoomScene extends Phaser.Scene {
 
     // Player sprite (player2 4-direction set with directional idles)
     createPlayerAnimations(this);
+    const startX = this.isAccessHall ? ACCESS_HALL_PLAYER_START.x : lvl.playerStart.x;
+    const startY = this.isAccessHall ? ACCESS_HALL_PLAYER_START.y : lvl.playerStart.y;
     this.player = this.add
-      .sprite(lvl.playerStart.x, lvl.playerStart.y, 'player-front-idle')
-      .setDisplaySize(44, 44);
+      .sprite(startX, startY, 'player-front-idle')
+      .setDisplaySize(36,36);
     this.player.play(getPlayerIdleAnim(this.facing));
 
     this.buildDialogueUI();
@@ -662,7 +705,9 @@ class LabRoomScene extends Phaser.Scene {
     // Door click
     this.door.on('pointerdown', () => {
       if (this.isOverlayOpen) return;
-      this.targetPos = { x: lvl.doorPos.x - 42, y: lvl.doorPos.y };
+      this.targetPos = this.isAccessHall
+        ? { ...ACCESS_HALL_DOOR_STOP }
+        : { x: lvl.doorPos.x - 42, y: lvl.doorPos.y };
       this.pendingAction = () => this.tryDoor();
     });
   }
@@ -679,7 +724,13 @@ class LabRoomScene extends Phaser.Scene {
     const dist = Math.hypot(dx, dy);
 
     if (dist <= speed) {
-      this.player.setPosition(this.targetPos.x, this.targetPos.y);
+      const clampedX = !this.isAccessHall || isWalkableAccessHall(this.targetPos.x, this.player.y)
+        ? this.targetPos.x
+        : this.player.x;
+      const clampedY = !this.isAccessHall || isWalkableAccessHall(clampedX, this.targetPos.y)
+        ? this.targetPos.y
+        : this.player.y;
+      this.player.setPosition(clampedX, clampedY);
       this.targetPos = null;
       this.player.setFlipX(false);
       const idleAnim = getPlayerIdleAnim(this.facing);
@@ -692,8 +743,32 @@ class LabRoomScene extends Phaser.Scene {
         fn();
       }
     } else {
-      this.player.x += (dx / dist) * speed;
-      this.player.y += (dy / dist) * speed;
+      const stepX = (dx / dist) * speed;
+      const stepY = (dy / dist) * speed;
+      const nextX = this.player.x + stepX;
+      const nextY = this.player.y + stepY;
+
+      let moved = false;
+      if (!this.isAccessHall || isWalkableAccessHall(nextX, this.player.y)) {
+        this.player.x = nextX;
+        moved = true;
+      }
+      if (!this.isAccessHall || isWalkableAccessHall(this.player.x, nextY)) {
+        this.player.y = nextY;
+        moved = true;
+      }
+
+      if (!moved) {
+        this.targetPos = null;
+        this.pendingAction = null;
+        this.player.setFlipX(false);
+        const idleAnim = getPlayerIdleAnim(this.facing);
+        if (this.player.anims.currentAnim?.key !== idleAnim) {
+          this.player.play(idleAnim);
+        }
+        return;
+      }
+
       this.player.setFlipX(false);
 
       if (Math.abs(dx) > Math.abs(dy)) {
@@ -748,7 +823,7 @@ class LabRoomScene extends Phaser.Scene {
     if (!this.masterKey?.isEnabled() && this.keys < need) {
       this.startDialogue([
         {
-          speaker: this.playerName,
+          speaker: this.playerName || 'Subject',
           text: `Locked. I have ${this.keys}/${need} keys. I need at least ${need} keys to open this door.`,
           portraitColor: 0xfacc15,
         },
@@ -835,11 +910,11 @@ class LabRoomScene extends Phaser.Scene {
       return;
     }
 
-    const speaker = line.speaker === 'You' ? this.playerName : line.speaker;
+    const speaker = line.speaker === 'You' ? this.playerName || 'Subject' : line.speaker;
     this.dialogueName.setText(speaker.toUpperCase());
     this.nameBoxBg.width = Math.max(76, this.dialogueName.width + 20);
 
-    this.currentFullText = line.text.replace(/\{player\}/g, this.playerName);
+    this.currentFullText = line.text.replace(/\{player\}/g, this.playerName || 'Subject');
     this.dialogueBody.setText('');
     this.isTyping = true;
 
@@ -911,7 +986,7 @@ class LabRoomScene extends Phaser.Scene {
         this.updateHUD(`GAME COMPLETE! Final Score: ${this.score} | Time: ${finalTime}`);
         this.isOverlayOpen = true;
         openGameCompleteModal({
-          playerName: this.playerName,
+          playerName: this.playerName || 'Subject',
           score: this.score,
           timeText: finalTime,
           secretsFound: this.secretsFound,
