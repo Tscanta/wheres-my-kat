@@ -155,6 +155,18 @@ export function mountNamePrompt(callbacks: NamePromptCallbacks) {
       border-bottom-color: #facc15;
     }
 
+    .kat-name-input.is-error {
+      border-bottom-color: #f87171;
+    }
+
+    .kat-name-error {
+      min-height: 18px;
+      font-size: 0.85rem;
+      letter-spacing: 0.04em;
+      color: #fca5a5;
+      text-align: center;
+    }
+
     .kat-name-actions {
       display: flex;
       justify-content: flex-end;
@@ -173,11 +185,16 @@ export function mountNamePrompt(callbacks: NamePromptCallbacks) {
       letter-spacing: 0.12em;
       padding: 6px 14px;
       cursor: pointer;
-      transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+      transition: background 120ms ease, color 120ms ease, border-color 120ms ease, opacity 120ms ease;
     }
 
-    .kat-name-btn:hover,
-    .kat-name-btn:focus-visible {
+    .kat-name-btn:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    .kat-name-btn:not(:disabled):hover,
+    .kat-name-btn:not(:disabled):focus-visible {
       outline: none;
       background: #f3ead8;
       color: #241c12;
@@ -202,8 +219,6 @@ export function mountNamePrompt(callbacks: NamePromptCallbacks) {
     </svg>
   `;
 
-  const savedName = localStorage.getItem('kat_player_name') ?? '';
-
   const root = document.createElement('div');
   root.id = 'kat-name-overlay';
   root.innerHTML = `
@@ -218,12 +233,14 @@ export function mountNamePrompt(callbacks: NamePromptCallbacks) {
           type="text"
           maxlength="20"
           autocomplete="off"
-          value="${savedName.replace(/"/g, '&quot;')}"
+          required
+          value=""
         />
+        <div id="kat-name-error" class="kat-name-error" role="alert"></div>
       </div>
       <div class="kat-name-actions">
         <button type="button" class="kat-name-btn" data-action="back">Back</button>
-        <button type="button" class="kat-name-btn" data-action="continue">Continue</button>
+        <button type="button" class="kat-name-btn" data-action="continue" disabled>Continue</button>
       </div>
     </div>
   `;
@@ -272,6 +289,24 @@ export function mountNamePrompt(callbacks: NamePromptCallbacks) {
   (root as unknown as { __cleanupTimers?: () => void }).__cleanupTimers = cleanupTimers;
 
   const input = root.querySelector('#kat-name-input') as HTMLInputElement;
+  const errorEl = root.querySelector('#kat-name-error') as HTMLDivElement;
+  const continueBtn = root.querySelector('[data-action="continue"]') as HTMLButtonElement;
+
+  const syncValidation = (showMessage = false) => {
+    const cleanName = input.value.trim();
+    const isValid = cleanName.length > 0;
+    continueBtn.disabled = !isValid;
+
+    if (isValid) {
+      input.classList.remove('is-error');
+      errorEl.textContent = '';
+    } else if (showMessage) {
+      input.classList.add('is-error');
+      errorEl.textContent = 'Enter a name to continue.';
+    }
+    return cleanName;
+  };
+
   input.focus();
 
   let closing = false;
@@ -288,10 +323,16 @@ export function mountNamePrompt(callbacks: NamePromptCallbacks) {
   };
 
   const submit = () => {
-    const cleanName = input.value.trim() || 'Subject';
+    const cleanName = syncValidation(true);
+    if (!cleanName) {
+      input.focus();
+      return;
+    }
     localStorage.setItem('kat_player_name', cleanName);
     transitionOut(() => callbacks.onContinue(cleanName));
   };
+
+  input.addEventListener('input', () => syncValidation(false));
 
   root.addEventListener('click', (e) => {
     const btn = (e.target as HTMLElement | null)?.closest('.kat-name-btn') as HTMLButtonElement | null;
@@ -304,7 +345,10 @@ export function mountNamePrompt(callbacks: NamePromptCallbacks) {
   });
 
   input.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') submit();
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      submit();
+    }
     if (e.key === 'Escape') {
       transitionOut(callbacks.onBack);
     }
