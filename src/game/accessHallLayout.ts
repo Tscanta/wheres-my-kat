@@ -13,14 +13,14 @@ export interface WallSlot {
   facing: WallFacing;
 }
 
-export const ACCESS_HALL_DOOR_POS = { x: 320, y: 94 };
-export const ACCESS_HALL_DOOR_STOP = { x: 320, y: 128 };
+export const ACCESS_HALL_DOOR_POS = { x: 320, y: 60 };
+export const ACCESS_HALL_DOOR_STOP = { x: 320, y: 122 };
 export const ACCESS_HALL_PLAYER_START = { x: 320, y: 242 };
 
 // Walkable tiled floor only (excludes black void, outer walls, and bottom cutout)
 const WALKABLE_RECTS: RectBox[] = [
-  { x: 112, y: 120, width: 468, height: 158 }, // main tiled hall
-  { x: 288, y: 92, width: 64, height: 36 },    // front door alcove approach
+  { x: 112, y: 120, width: 468, height: 170 }, // main tiled hall
+  { x: 288, y: 92, width: 88, height: 56 },    // front door alcove approach
 ];
 
 // Solid built-in desk + full-width bottom cutout shield (blocks left-side entry)

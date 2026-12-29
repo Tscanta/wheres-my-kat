@@ -557,10 +557,6 @@ class LabRoomScene extends Phaser.Scene {
       .image(doorX, doorY, 'door-close')
       .setDisplaySize(44, 76)
       .setInteractive({ useHandCursor: true });
-    this.add.text(doorX - 42, doorY - 52, lvl.id === 6 ? 'Finish' : 'Next Room', {
-      fontSize: '11px',
-      color: '#fca5a5',
-    });
 
     // Spawn room objects (random wall slots for Level 1 computers + secret terminal)
     const regularPuzzles = lvl.objects.filter((o) => o.kind === 'puzzle' && !o.isSecret);
