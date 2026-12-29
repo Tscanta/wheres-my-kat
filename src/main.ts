@@ -22,6 +22,12 @@ import { createPlayerAnimations, preloadPlayerSprites } from './game/playerSprit
 import { mountLevelTitleCard, unmountLevelTitleCard } from './game/levelTitleCard';
 import { openPuzzleModalUI, unmountPuzzleModal } from './game/puzzleModal';
 import { openGameCompleteModal, unmountGameCompleteModal } from './game/gameCompleteModal';
+import {
+  getPuzzleAnswer,
+  mountMasterKey,
+  unmountMasterKey,
+  type MasterKeyController,
+} from './game/masterKey';
 
 type StageMode = 'menu' | 'cutscene' | 'gameplay';
 
@@ -359,6 +365,7 @@ class LabRoomScene extends Phaser.Scene {
   private startTime = 0;
   private playerName = 'Subject';
   private gameFinished = false;
+  private masterKey?: MasterKeyController;
 
   private player!: Phaser.GameObjects.Sprite;
   private door!: Phaser.GameObjects.Image;
@@ -421,6 +428,38 @@ class LabRoomScene extends Phaser.Scene {
 
   private get level(): LevelConfig {
     return ALL_LEVELS[this.levelIndex];
+  }
+
+  private applyPuzzleSolved(
+    obj: LevelConfig['objects'][number],
+    objView: Phaser.GameObjects.Image | Phaser.GameObjects.Rectangle,
+    pts: number
+  ) {
+    const lvl = this.level;
+    this.solvedIds.add(obj.puzzle!.id);
+    this.score += pts;
+    if (obj.isSecret) {
+      this.secretsFound++;
+    }
+    if (objView instanceof Phaser.GameObjects.Image) {
+      objView.setAlpha(1).setTint(obj.isSecret ? 0xf59e0b : 0x22c55e);
+    } else {
+      objView.setAlpha(1).setFillStyle(obj.isSecret ? 0xf59e0b : 0x22c55e);
+    }
+
+    if (obj.grantsKey) {
+      this.keys++;
+    }
+
+    const secretMsg = obj.isSecret ? 'SECRET FOUND! ' : '';
+    if (this.keys >= lvl.requiredKeys) {
+      if (!this.doorOpened) this.door.setTint(0x86efac);
+      this.updateHUD(
+        `${secretMsg}+${pts} pts! Door unlocked (${this.keys}/${lvl.requiredKeys} keys).`
+      );
+    } else {
+      this.updateHUD(`${secretMsg}+${pts} pts! Got 1 key (${this.keys}/${lvl.requiredKeys}).`);
+    }
   }
 
   create() {
@@ -524,31 +563,22 @@ class LabRoomScene extends Phaser.Scene {
               this.updateHUD('Already solved!');
               return;
             }
+
+            if (this.masterKey?.isEnabled()) {
+              const answer = this.masterKey.formatAnswer(obj.puzzle) ?? getPuzzleAnswer(obj.puzzle);
+              const pts =
+                (obj.puzzle as unknown as { points?: number; reward?: number }).points ??
+                (obj.puzzle as unknown as { points?: number; reward?: number }).reward ??
+                100;
+              this.applyPuzzleSolved(obj, objView, pts);
+              if (answer) {
+                this.updateHUD(`MASTER KEY: Solved (${obj.label}) — Answer: ${answer}`);
+              }
+              return;
+            }
+
             this.openPuzzleModal(obj.puzzle, (pts) => {
-              this.solvedIds.add(obj.puzzle!.id);
-              this.score += pts;
-              if (obj.isSecret) {
-                this.secretsFound++;
-              }
-              if (objView instanceof Phaser.GameObjects.Image) {
-                objView.setAlpha(1).setTint(obj.isSecret ? 0xf59e0b : 0x22c55e);
-              } else {
-                objView.setAlpha(1).setFillStyle(obj.isSecret ? 0xf59e0b : 0x22c55e);
-              }
-
-              if (obj.grantsKey) {
-                this.keys++;
-              }
-
-              const secretMsg = obj.isSecret ? 'SECRET FOUND! ' : '';
-              if (this.keys >= lvl.requiredKeys) {
-                if (!this.doorOpened) this.door.setTint(0x86efac);
-                this.updateHUD(
-                  `${secretMsg}+${pts} pts! Door unlocked (${this.keys}/${lvl.requiredKeys} keys).`
-                );
-              } else {
-                this.updateHUD(`${secretMsg}+${pts} pts! Got 1 key (${this.keys}/${lvl.requiredKeys}).`);
-              }
+              this.applyPuzzleSolved(obj, objView, pts);
             });
           }
         };
@@ -563,6 +593,24 @@ class LabRoomScene extends Phaser.Scene {
     this.player.play('player-idle');
 
     this.buildDialogueUI();
+
+    this.masterKey = mountMasterKey({
+      onJumpNextRoom: () => {
+        if (this.level.endingChoice) {
+          this.openEndingChoice();
+          return;
+        }
+        if (this.levelIndex + 1 < ALL_LEVELS.length) {
+          this.scene.restart({
+            levelIndex: this.levelIndex + 1,
+            score: this.score,
+            secretsFound: this.secretsFound,
+            startTime: this.startTime,
+            playerName: this.playerName,
+          });
+        }
+      },
+    });
 
     this.isOverlayOpen = true;
     mountLevelTitleCard({
@@ -581,6 +629,8 @@ class LabRoomScene extends Phaser.Scene {
       unmountLevelTitleCard();
       unmountPuzzleModal();
       unmountGameCompleteModal();
+      this.masterKey?.destroy();
+      unmountMasterKey();
     });
 
     // Floor click-to-move
@@ -679,7 +729,7 @@ class LabRoomScene extends Phaser.Scene {
 
   private tryDoor() {
     const need = this.level.requiredKeys;
-    if (this.keys < need) {
+    if (!this.masterKey?.isEnabled() && this.keys < need) {
       this.startDialogue([
         {
           speaker: this.playerName,
@@ -802,6 +852,7 @@ class LabRoomScene extends Phaser.Scene {
 
   private openPuzzleModal(puzzle: PuzzleData, onSolved: (earnedPoints: number) => void) {
     this.isOverlayOpen = true;
+    this.masterKey?.formatAnswer(puzzle);
     openPuzzleModalUI({
       puzzle,
       onClose: () => {
