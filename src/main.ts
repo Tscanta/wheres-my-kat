@@ -361,7 +361,9 @@ class LabRoomScene extends Phaser.Scene {
   private gameFinished = false;
 
   private player!: Phaser.GameObjects.Sprite;
-  private door!: Phaser.GameObjects.Rectangle;
+  private door!: Phaser.GameObjects.Image;
+  private doorOpened = false;
+  private doorOpening = false;
   private statusText!: Phaser.GameObjects.Text;
   private timerText!: Phaser.GameObjects.Text;
 
@@ -374,9 +376,9 @@ class LabRoomScene extends Phaser.Scene {
 
   // Visual Novel UI
   private dialogueGroup!: Phaser.GameObjects.Container;
+  private nameBoxBg!: Phaser.GameObjects.Rectangle;
   private dialogueName!: Phaser.GameObjects.Text;
   private dialogueBody!: Phaser.GameObjects.Text;
-  private portraitBox!: Phaser.GameObjects.Rectangle;
   private dialogueQueue: DialogueLine[] = [];
   private dialogueOnComplete: (() => void) | null = null;
   private isTyping = false;
@@ -401,6 +403,8 @@ class LabRoomScene extends Phaser.Scene {
     this.playerName =
       data.playerName?.trim() || localStorage.getItem('kat_player_name') || 'Subject';
     this.gameFinished = false;
+    this.doorOpened = false;
+    this.doorOpening = false;
     this.keys = 0;
     this.isOverlayOpen = false;
     this.targetPos = null;
@@ -411,6 +415,8 @@ class LabRoomScene extends Phaser.Scene {
   preload() {
     preloadPlayerSprites(this);
     this.load.image('puzzle-comp', resolveAssetUrl('assets/objects/puzzle-comp.jpg'));
+    this.load.image('door-close', resolveAssetUrl('assets/objects/door_close.png'));
+    this.load.image('door-open', resolveAssetUrl('assets/objects/door_open.png'));
   }
 
   private get level(): LevelConfig {
@@ -477,9 +483,10 @@ class LabRoomScene extends Phaser.Scene {
     this.statusText = this.add.text(32, 332, '', { fontSize: '12px', color: '#e5e7eb' });
     this.updateHUD('Click anywhere to move.');
 
-    // Exit door (red -> green when keys >= requiredKeys)
+    // Exit door (door_close.png base -> animated swing/swap to door_open.png)
     this.door = this.add
-      .rectangle(lvl.doorPos.x, lvl.doorPos.y, 28, 72, 0xef4444)
+      .image(lvl.doorPos.x, lvl.doorPos.y, 'door-close')
+      .setDisplaySize(44, 76)
       .setInteractive({ useHandCursor: true });
     this.add.text(lvl.doorPos.x - 42, lvl.doorPos.y - 52, lvl.id === 6 ? 'Finish' : 'Next Room', {
       fontSize: '11px',
@@ -535,7 +542,7 @@ class LabRoomScene extends Phaser.Scene {
 
               const secretMsg = obj.isSecret ? 'SECRET FOUND! ' : '';
               if (this.keys >= lvl.requiredKeys) {
-                this.door.setFillStyle(0x22c55e);
+                if (!this.doorOpened) this.door.setTint(0x86efac);
                 this.updateHUD(
                   `${secretMsg}+${pts} pts! Door unlocked (${this.keys}/${lvl.requiredKeys} keys).`
                 );
@@ -636,6 +643,40 @@ class LabRoomScene extends Phaser.Scene {
     }
   }
 
+  private playDoorOpenAnimation(onDone: () => void) {
+    if (this.doorOpened) {
+      onDone();
+      return;
+    }
+    if (this.doorOpening) return;
+
+    this.doorOpening = true;
+    this.isOverlayOpen = true;
+    const targetScaleX = this.door.scaleX;
+
+    this.tweens.add({
+      targets: this.door,
+      scaleX: targetScaleX * 0.45,
+      duration: 180,
+      ease: 'Quad.easeIn',
+      onComplete: () => {
+        this.door.setTexture('door-open').clearTint();
+        this.tweens.add({
+          targets: this.door,
+          scaleX: targetScaleX,
+          duration: 240,
+          ease: 'Back.easeOut',
+          onComplete: () => {
+            this.doorOpened = true;
+            this.doorOpening = false;
+            this.isOverlayOpen = false;
+            onDone();
+          },
+        });
+      },
+    });
+  }
+
   private tryDoor() {
     const need = this.level.requiredKeys;
     if (this.keys < need) {
@@ -649,44 +690,62 @@ class LabRoomScene extends Phaser.Scene {
       return;
     }
 
-    if (this.level.endingChoice) {
-      this.openEndingChoice();
-      return;
-    }
+    this.playDoorOpenAnimation(() => {
+      if (this.level.endingChoice) {
+        this.openEndingChoice();
+        return;
+      }
 
-    if (this.levelIndex + 1 < ALL_LEVELS.length) {
-      this.scene.restart({
-        levelIndex: this.levelIndex + 1,
-        score: this.score,
-        secretsFound: this.secretsFound,
-        startTime: this.startTime,
-        playerName: this.playerName,
-      });
-    }
+      if (this.levelIndex + 1 < ALL_LEVELS.length) {
+        this.scene.restart({
+          levelIndex: this.levelIndex + 1,
+          score: this.score,
+          secretsFound: this.secretsFound,
+          startTime: this.startTime,
+          playerName: this.playerName,
+        });
+      }
+    });
   }
 
   private buildDialogueUI() {
-    const bg = this.add.rectangle(320, 290, 600, 108, 0x0f172a, 0.94).setStrokeStyle(3, 0x38bdf8);
-    this.portraitBox = this.add.rectangle(560, 198, 96, 96, 0x10b981).setStrokeStyle(3, 0xe2e8f0);
-    const pText = this.add.text(522, 190, 'PORTRAIT', { fontSize: '12px', color: '#0f172a' });
+    const bg = this.add
+      .rectangle(320, 304, 600, 104, 0x000000, 0.96)
+      .setStrokeStyle(1, 0xcbd5e1);
 
-    this.dialogueName = this.add.text(38, 246, '', {
-      fontSize: '14px',
-      color: '#38bdf8',
-      fontStyle: 'bold',
+    const bottomMask = this.add.rectangle(320, 356, 598, 4, 0x000000, 1);
+
+    this.nameBoxBg = this.add
+      .rectangle(54, 252, 92, 26, 0x000000, 1)
+      .setStrokeStyle(1, 0xcbd5e1)
+      .setOrigin(0, 0.5);
+
+    this.dialogueName = this.add
+      .text(64, 252, '', {
+        fontFamily: '"Courier New", Courier, monospace',
+        fontSize: '13px',
+        color: '#f8fafc',
+      })
+      .setOrigin(0, 0.5);
+
+    this.dialogueBody = this.add.text(54, 276, '', {
+      fontFamily: '"Courier New", Courier, monospace',
+      fontSize: '13px',
+      color: '#e2e8f0',
+      lineSpacing: 5,
+      wordWrap: { width: 530 },
     });
-    this.dialogueBody = this.add.text(38, 270, '', {
-      fontSize: '14px',
-      color: '#f8fafc',
-      wordWrap: { width: 550 },
-    });
-    const nextHint = this.add.text(496, 324, 'Click to continue ▾', {
-      fontSize: '11px',
-      color: '#94a3b8',
-    });
+
+    const nextHint = this.add
+      .text(320, 344, 'CLICK TO CONTINUE', {
+        fontFamily: '"Courier New", Courier, monospace',
+        fontSize: '9px',
+        color: '#64748b',
+      })
+      .setOrigin(0.5, 0.5);
 
     this.dialogueGroup = this.add
-      .container(0, 0, [bg, this.portraitBox, pText, this.dialogueName, this.dialogueBody, nextHint])
+      .container(0, 0, [bg, bottomMask, this.nameBoxBg, this.dialogueName, this.dialogueBody, nextHint])
       .setDepth(100)
       .setVisible(false);
   }
@@ -710,8 +769,9 @@ class LabRoomScene extends Phaser.Scene {
       return;
     }
 
-    this.dialogueName.setText(line.speaker === 'You' ? this.playerName : line.speaker);
-    if (line.portraitColor) this.portraitBox.setFillStyle(line.portraitColor);
+    const speaker = line.speaker === 'You' ? this.playerName : line.speaker;
+    this.dialogueName.setText(speaker.toUpperCase());
+    this.nameBoxBg.width = Math.max(76, this.dialogueName.width + 20);
 
     this.currentFullText = line.text.replace(/\{player\}/g, this.playerName);
     this.dialogueBody.setText('');
