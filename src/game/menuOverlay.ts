@@ -1,4 +1,4 @@
-import { audioSettings, openOptionsMenu } from './optionsMenu';
+import { openOptionsMenu } from './optionsMenu';
 
 export interface MenuOverlayCallbacks {
   onPlay: () => void;
