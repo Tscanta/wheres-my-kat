@@ -18,7 +18,13 @@ import {
   SCENE_6_TEXT,
   type CutsceneSlide,
 } from './game/cutsceneMedia';
-import { createPlayerAnimations, preloadPlayerSprites } from './game/playerSprite';
+import {
+  createPlayerAnimations,
+  getPlayerIdleAnim,
+  getPlayerMoveAnim,
+  preloadPlayerSprites,
+  type FacingDir,
+} from './game/playerSprite';
 import { mountLevelTitleCard, unmountLevelTitleCard } from './game/levelTitleCard';
 import { openPuzzleModalUI, unmountPuzzleModal } from './game/puzzleModal';
 import { openGameCompleteModal, unmountGameCompleteModal } from './game/gameCompleteModal';
@@ -368,6 +374,7 @@ class LabRoomScene extends Phaser.Scene {
   private masterKey?: MasterKeyController;
 
   private player!: Phaser.GameObjects.Sprite;
+  private facing: FacingDir = 'down';
   private door!: Phaser.GameObjects.Image;
   private doorOpened = false;
   private doorOpening = false;
@@ -410,6 +417,7 @@ class LabRoomScene extends Phaser.Scene {
     this.playerName =
       data.playerName?.trim() || localStorage.getItem('kat_player_name') || 'Subject';
     this.gameFinished = false;
+    this.facing = 'down';
     this.doorOpened = false;
     this.doorOpening = false;
     this.keys = 0;
@@ -585,12 +593,12 @@ class LabRoomScene extends Phaser.Scene {
       });
     });
 
-    // Player sprite
+    // Player sprite (player2 4-direction set with directional idles)
     createPlayerAnimations(this);
     this.player = this.add
-      .sprite(lvl.playerStart.x, lvl.playerStart.y, 'player-idle-1')
+      .sprite(lvl.playerStart.x, lvl.playerStart.y, 'player-front-idle')
       .setDisplaySize(44, 44);
-    this.player.play('player-idle');
+    this.player.play(getPlayerIdleAnim(this.facing));
 
     this.buildDialogueUI();
 
@@ -673,8 +681,10 @@ class LabRoomScene extends Phaser.Scene {
     if (dist <= speed) {
       this.player.setPosition(this.targetPos.x, this.targetPos.y);
       this.targetPos = null;
-      if (this.player.anims.currentAnim?.key !== 'player-idle') {
-        this.player.play('player-idle');
+      this.player.setFlipX(false);
+      const idleAnim = getPlayerIdleAnim(this.facing);
+      if (this.player.anims.currentAnim?.key !== idleAnim) {
+        this.player.play(idleAnim);
       }
       if (this.pendingAction) {
         const fn = this.pendingAction;
@@ -684,11 +694,17 @@ class LabRoomScene extends Phaser.Scene {
     } else {
       this.player.x += (dx / dist) * speed;
       this.player.y += (dy / dist) * speed;
-      if (Math.abs(dx) > 0.5) {
-        this.player.setFlipX(dx < 0);
+      this.player.setFlipX(false);
+
+      if (Math.abs(dx) > Math.abs(dy)) {
+        this.facing = dx < 0 ? 'left' : 'right';
+      } else {
+        this.facing = dy < 0 ? 'up' : 'down';
       }
-      if (this.player.anims.currentAnim?.key !== 'player-move') {
-        this.player.play('player-move');
+
+      const moveAnim = getPlayerMoveAnim(this.facing);
+      if (this.player.anims.currentAnim?.key !== moveAnim) {
+        this.player.play(moveAnim);
       }
     }
   }

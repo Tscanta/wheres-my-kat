@@ -1,0 +1,158 @@
+[
+  {
+    "file": "01_front_frame_1.png",
+    "source_bounds": [
+      96,
+      5,
+      327,
+      340
+    ],
+    "cropped_size": [
+      251,
+      350
+    ]
+  },
+  {
+    "file": "01_front_frame_2.png",
+    "source_bounds": [
+      456,
+      5,
+      692,
+      331
+    ],
+    "cropped_size": [
+      256,
+      341
+    ]
+  },
+  {
+    "file": "01_front_frame_3.png",
+    "source_bounds": [
+      805,
+      7,
+      1049,
+      350
+    ],
+    "cropped_size": [
+      264,
+      360
+    ]
+  },
+  {
+    "file": "02_side_a_frame_1.png",
+    "source_bounds": [
+      112,
+      350,
+      338,
+      663
+    ],
+    "cropped_size": [
+      246,
+      333
+    ]
+  },
+  {
+    "file": "02_side_a_frame_2.png",
+    "source_bounds": [
+      473,
+      353,
+      694,
+      667
+    ],
+    "cropped_size": [
+      241,
+      334
+    ]
+  },
+  {
+    "file": "02_side_a_frame_3.png",
+    "source_bounds": [
+      835,
+      349,
+      1052,
+      669
+    ],
+    "cropped_size": [
+      237,
+      340
+    ]
+  },
+  {
+    "file": "03_side_b_frame_1.png",
+    "source_bounds": [
+      111,
+      692,
+      323,
+      1001
+    ],
+    "cropped_size": [
+      232,
+      329
+    ]
+  },
+  {
+    "file": "03_side_b_frame_2.png",
+    "source_bounds": [
+      462,
+      692,
+      677,
+      1003
+    ],
+    "cropped_size": [
+      235,
+      331
+    ]
+  },
+  {
+    "file": "03_side_b_frame_3.png",
+    "source_bounds": [
+      828,
+      695,
+      1041,
+      1003
+    ],
+    "cropped_size": [
+      233,
+      328
+    ]
+  },
+  {
+    "file": "04_back_frame_1.png",
+    "source_bounds": [
+      98,
+      1025,
+      327,
+      1358
+    ],
+    "cropped_size": [
+      249,
+      353
+    ]
+  },
+  {
+    "file": "04_back_frame_2.png",
+    "source_bounds": [
+      462,
+      1027,
+      694,
+      1343
+    ],
+    "cropped_size": [
+      252,
+      336
+    ]
+  },
+  {
+    "file": "04_back_frame_3.png",
+    "source_bounds": [
+      817,
+      1026,
+      1047,
+      1346
+    ],
+    "cropped_size": [
+      250,
+      340
+    ]
+  }
+]
