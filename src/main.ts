@@ -47,6 +47,17 @@ import {
   pickAccessHallSpawns,
   type WallSlot,
 } from './game/accessHallLayout';
+// Room 2 (Signal Vault) layout helpers — create src/game/signalVaultLayout.ts to match
+import {
+  clampToSignalVault,
+  isWalkableSignalVault,
+  SIGNAL_VAULT_BOOKSHELF_SLOT,
+  SIGNAL_VAULT_DOOR_POS,
+  SIGNAL_VAULT_DOOR_STOP,
+  SIGNAL_VAULT_PLAYER_START,
+  SIGNAL_VAULT_PUZZLE_SLOTS,
+  SIGNAL_VAULT_SECRET_SLOT,
+} from './game/signalVaultLayout';
 
 type StageMode = 'menu' | 'cutscene' | 'gameplay';
 
@@ -395,9 +406,11 @@ class LabRoomScene extends Phaser.Scene {
   private gameFinished = false;
   private masterKey?: MasterKeyController;
 
+  // [LANDMARK: ROOM_FLAGS]
   private isAccessHall = false;
+  private isSignalVault = false; // Room 2 (Signal Vault) flag
   private hallSpawns: Map<string, WallSlot> = new Map();
-  private accessHallHitboxes: AccessHallHitboxEntry[] = [];
+  private accessHallHitboxes: AccessHallHitboxEntry[] = []; // shared visual hitbox list for Room 1 & Room 2
 
   private player!: Phaser.GameObjects.Sprite;
   private facing: FacingDir = 'down';
@@ -445,6 +458,7 @@ class LabRoomScene extends Phaser.Scene {
     this.gameFinished = false;
     this.facing = 'down';
     this.isAccessHall = this.levelIndex === 0;
+    this.isSignalVault = this.levelIndex === 1;
     this.hallSpawns.clear();
     this.accessHallHitboxes.length = 0;
     this.doorOpened = false;
@@ -459,13 +473,42 @@ class LabRoomScene extends Phaser.Scene {
   preload() {
     preloadPlayerSprites(this);
     this.load.image('access-hall-map', resolveAssetUrl('assets/maps/access-hall.png'));
+    // EDIT HERE: change filename if your Signal Vault PNG in public/assets/maps/ has a different name
+    this.load.image('signal-vault-map', resolveAssetUrl('assets/maps/signal-vault.png'));
     this.load.image('puzzle-comp', resolveAssetUrl('assets/objects/puzzle-comp.jpg'));
     this.load.image('door-close', resolveAssetUrl('assets/objects/door_close.png'));
     this.load.image('door-open', resolveAssetUrl('assets/objects/door_open.png'));
+    // Room 2 (Signal Vault) door sprites — keep Room 1 on door-close / door-open
+    this.load.image('door-close-room2', resolveAssetUrl('assets/objects/door_close_room2.png'));
+    this.load.image('door-open-room2', resolveAssetUrl('assets/objects/door_open_room2.png'));
   }
 
   private get level(): LevelConfig {
     return ALL_LEVELS[this.levelIndex];
+  }
+
+  private get hasFixedRoomLayout(): boolean {
+    return this.isAccessHall || this.isSignalVault;
+  }
+
+  private getClosedDoorTexture(): string {
+    return this.isSignalVault ? 'door-close-room2' : 'door-close';
+  }
+
+  private getOpenDoorTexture(): string {
+    return this.isSignalVault ? 'door-open-room2' : 'door-open';
+  }
+
+  private isWalkableRoom(x: number, y: number): boolean {
+    if (this.isAccessHall) return isWalkableAccessHall(x, y);
+    if (this.isSignalVault) return isWalkableSignalVault(x, y);
+    return true;
+  }
+
+  private clampToRoom(x: number, y: number): { x: number; y: number } {
+    if (this.isAccessHall) return clampToAccessHall(x, y);
+    if (this.isSignalVault) return clampToSignalVault(x, y);
+    return { x, y };
   }
 
   private applyDevSettings() {
@@ -497,7 +540,7 @@ class LabRoomScene extends Phaser.Scene {
     }
     if (objView instanceof Phaser.GameObjects.Image) {
       objView.setAlpha(1).setTint(obj.isSecret ? 0xf59e0b : 0x22c55e);
-    } else if (this.isAccessHall) {
+    } else if (this.hasFixedRoomLayout) {
       const solvedColor = obj.isSecret ? 0xf59e0b : 0x22c55e;
       const entry = this.accessHallHitboxes.find((item) => item.rect === objView);
       if (entry) entry.solvedColor = solvedColor;
@@ -532,9 +575,11 @@ class LabRoomScene extends Phaser.Scene {
     this.sound.mute = audioSettings.muted;
     this.sound.volume = audioSettings.volume / 100;
 
-    // Floor / Map background
+    // [LANDMARK: MAP_BACKGROUND]
     if (this.isAccessHall) {
       this.add.image(320, 180, 'access-hall-map').setDisplaySize(640, 360).setDepth(-1);
+    } else if (this.isSignalVault) {
+      this.add.image(320, 180, 'signal-vault-map').setDisplaySize(640, 360).setDepth(-1);
     } else {
       this.add.rectangle(320, 180, 600, 320, lvl.floorColor).setStrokeStyle(4, 0x4b5563);
     }
@@ -594,18 +639,25 @@ class LabRoomScene extends Phaser.Scene {
     this.statusText = this.add.text(32, 332, '', { fontSize: '12px', color: '#e5e7eb' });
     this.updateHUD('Click anywhere to move.');
 
-    // [LANDMARK: DOOR_SETUP] — DO NOT MOVE doorX / doorY here; keep existing door placement
-    const doorX = this.isAccessHall ? ACCESS_HALL_DOOR_POS.x : lvl.doorPos.x;
-    const doorY = this.isAccessHall ? ACCESS_HALL_DOOR_POS.y : lvl.doorPos.y;
+    // [LANDMARK: DOOR_SETUP] — Room 1 & Room 2 share the exact same door position (320, 80)
+    const doorX = this.isAccessHall
+      ? ACCESS_HALL_DOOR_POS.x
+      : this.isSignalVault
+        ? SIGNAL_VAULT_DOOR_POS.x
+        : lvl.doorPos.x;
+    const doorY = this.isAccessHall
+      ? ACCESS_HALL_DOOR_POS.y
+      : this.isSignalVault
+        ? SIGNAL_VAULT_DOOR_POS.y
+        : lvl.doorPos.y;
     this.door = this.add
-      .image(doorX, doorY, 'door-close')
+      .image(doorX, doorY, this.getClosedDoorTexture())
       .setDisplaySize(44, 76)
       .setInteractive({ useHandCursor: true });
 
     // [LANDMARK: OBJECT_SPAWN]
-    // Level 1 uses slightly tinted rectangles over pre-placed props (computers, bookshelf/story, secret)
-    // instead of spawning puzzle-comp sprites. To nudge box positions, edit ACCESS_HALL_*_SLOT
-    // inside src/game/accessHallLayout.ts.
+    // Room 1 & Room 2 use fixed tinted hitbox rectangles over pre-placed PNG props.
+    // Edit src/game/accessHallLayout.ts for Room 1, src/game/signalVaultLayout.ts for Room 2.
     const regularPuzzles = lvl.objects.filter((o) => o.kind === 'puzzle' && !o.isSecret);
     const picked = this.isAccessHall ? pickAccessHallSpawns(regularPuzzles.length) : null;
     let regularIdx = 0;
@@ -622,7 +674,6 @@ class LabRoomScene extends Phaser.Scene {
 
       if (this.isAccessHall) {
         if (obj.kind === 'story') {
-          // Story object = bookshelf (formerly desk). Edit ACCESS_HALL_BOOKSHELF_SLOT in accessHallLayout.ts.
           spawnX = ACCESS_HALL_BOOKSHELF_SLOT.x;
           spawnY = ACCESS_HALL_BOOKSHELF_SLOT.y;
           boxW = ACCESS_HALL_BOOKSHELF_SLOT.width;
@@ -633,7 +684,6 @@ class LabRoomScene extends Phaser.Scene {
           };
           showLabel = false;
         } else if (obj.kind === 'puzzle' && obj.isSecret) {
-          // Secret terminal hitbox. Edit ACCESS_HALL_SECRET_SLOT in accessHallLayout.ts.
           spawnX = ACCESS_HALL_SECRET_SLOT.x;
           spawnY = ACCESS_HALL_SECRET_SLOT.y;
           boxW = ACCESS_HALL_SECRET_SLOT.width;
@@ -643,7 +693,6 @@ class LabRoomScene extends Phaser.Scene {
             y: ACCESS_HALL_SECRET_SLOT.interactY,
           };
         } else if (obj.kind === 'puzzle') {
-          // Computer/puzzle hitboxes. Edit ACCESS_HALL_PUZZLE_SLOTS in accessHallLayout.ts.
           const fixedSlot =
             ACCESS_HALL_PUZZLE_SLOTS[puzzleSlotIdx % ACCESS_HALL_PUZZLE_SLOTS.length];
           puzzleSlotIdx++;
@@ -659,6 +708,37 @@ class LabRoomScene extends Phaser.Scene {
             if (slot) this.hallSpawns.set(obj.puzzle?.id ?? obj.label, slot);
           }
         }
+      } else if (this.isSignalVault) {
+        if (obj.kind === 'story') {
+          spawnX = SIGNAL_VAULT_BOOKSHELF_SLOT.x;
+          spawnY = SIGNAL_VAULT_BOOKSHELF_SLOT.y;
+          boxW = SIGNAL_VAULT_BOOKSHELF_SLOT.width;
+          boxH = SIGNAL_VAULT_BOOKSHELF_SLOT.height;
+          interactPos = {
+            x: SIGNAL_VAULT_BOOKSHELF_SLOT.interactX,
+            y: SIGNAL_VAULT_BOOKSHELF_SLOT.interactY,
+          };
+          showLabel = false;
+        } else if (obj.kind === 'puzzle' && obj.isSecret) {
+          spawnX = SIGNAL_VAULT_SECRET_SLOT.x;
+          spawnY = SIGNAL_VAULT_SECRET_SLOT.y;
+          boxW = SIGNAL_VAULT_SECRET_SLOT.width;
+          boxH = SIGNAL_VAULT_SECRET_SLOT.height;
+          interactPos = {
+            x: SIGNAL_VAULT_SECRET_SLOT.interactX,
+            y: SIGNAL_VAULT_SECRET_SLOT.interactY,
+          };
+        } else if (obj.kind === 'puzzle') {
+          const fixedSlot =
+            SIGNAL_VAULT_PUZZLE_SLOTS[puzzleSlotIdx % SIGNAL_VAULT_PUZZLE_SLOTS.length];
+          puzzleSlotIdx++;
+          spawnX = fixedSlot.x;
+          spawnY = fixedSlot.y;
+          boxW = fixedSlot.width;
+          boxH = fixedSlot.height;
+          interactPos = { x: fixedSlot.interactX, y: fixedSlot.interactY };
+          showLabel = false;
+        }
       } else if (picked && obj.kind === 'puzzle') {
         slot = obj.isSecret ? picked.secret : picked.computers[regularIdx++];
         if (slot) {
@@ -668,16 +748,16 @@ class LabRoomScene extends Phaser.Scene {
         }
       }
 
-      // EDIT HERE: hitbox tint colors & opacity for Level 1 (0.18-0.25 = slight tint, not invisible)
+      // EDIT HERE: hitbox tint colors & opacity for Room 1 & Room 2
       const hallTint = obj.isSecret
-        ? 0xf59e0b // amber = secret computer
+        ? 0xf59e0b // amber = secret
         : obj.kind === 'story'
-          ? 0x38bdf8 // cyan = bookshelf (story)
+          ? 0x38bdf8 // cyan = story/bookshelf
           : 0x22c55e; // green = computer/puzzle
       const hallFillAlpha = obj.isSecret ? 0.16 : 0.24;
       const hallStrokeAlpha = 0.85;
 
-      const objView = this.isAccessHall
+      const objView = this.hasFixedRoomLayout
         ? this.add
             .rectangle(spawnX, spawnY, boxW, boxH, hallTint, hallFillAlpha)
             .setStrokeStyle(1.5, hallTint, hallStrokeAlpha)
@@ -692,7 +772,7 @@ class LabRoomScene extends Phaser.Scene {
               .rectangle(spawnX, spawnY, obj.width, obj.height, obj.color, obj.isSecret ? 0.18 : 1)
               .setInteractive({ useHandCursor: true });
 
-      if (this.isAccessHall && objView instanceof Phaser.GameObjects.Rectangle) {
+      if (this.hasFixedRoomLayout && objView instanceof Phaser.GameObjects.Rectangle) {
         this.accessHallHitboxes.push({
           rect: objView,
           baseColor: hallTint,
@@ -710,8 +790,8 @@ class LabRoomScene extends Phaser.Scene {
 
       objView.on('pointerdown', () => {
         if (this.isOverlayOpen) return;
-        this.targetPos = this.isAccessHall
-          ? clampToAccessHall(interactPos.x, interactPos.y)
+        this.targetPos = this.hasFixedRoomLayout
+          ? this.clampToRoom(interactPos.x, interactPos.y)
           : slot
             ? getWallInteractPos(slot)
             : { x: spawnX, y: spawnY + obj.height / 2 + 22 };
@@ -747,8 +827,16 @@ class LabRoomScene extends Phaser.Scene {
 
     // [LANDMARK: PLAYER_SPAWN]
     createPlayerAnimations(this);
-    const startX = this.isAccessHall ? ACCESS_HALL_PLAYER_START.x : lvl.playerStart.x;
-    const startY = this.isAccessHall ? ACCESS_HALL_PLAYER_START.y : lvl.playerStart.y;
+    const startX = this.isAccessHall
+      ? ACCESS_HALL_PLAYER_START.x
+      : this.isSignalVault
+        ? SIGNAL_VAULT_PLAYER_START.x
+        : lvl.playerStart.x;
+    const startY = this.isAccessHall
+      ? ACCESS_HALL_PLAYER_START.y
+      : this.isSignalVault
+        ? SIGNAL_VAULT_PLAYER_START.y
+        : lvl.playerStart.y;
     this.player = this.add
       .sprite(startX, startY, 'player-front-idle')
       .setDisplaySize(36, 36);
@@ -808,19 +896,21 @@ class LabRoomScene extends Phaser.Scene {
 
         const clampedX = Phaser.Math.Clamp(pointer.x, 40, 600);
         const clampedY = Phaser.Math.Clamp(pointer.y, 44, 315);
-        this.targetPos = this.isAccessHall
-          ? clampToAccessHall(clampedX, clampedY)
+        this.targetPos = this.hasFixedRoomLayout
+          ? this.clampToRoom(clampedX, clampedY)
           : { x: clampedX, y: clampedY };
         this.pendingAction = null;
       }
     );
 
-    // Door click (keeps existing ACCESS_HALL_DOOR_STOP target)
+    // Door click (Room 1 & Room 2 share the same stop target)
     this.door.on('pointerdown', () => {
       if (this.isOverlayOpen) return;
       this.targetPos = this.isAccessHall
         ? { ...ACCESS_HALL_DOOR_STOP }
-        : { x: lvl.doorPos.x - 42, y: lvl.doorPos.y };
+        : this.isSignalVault
+          ? { ...SIGNAL_VAULT_DOOR_STOP }
+          : { x: lvl.doorPos.x - 42, y: lvl.doorPos.y };
       this.pendingAction = () => this.tryDoor();
     });
   }
@@ -838,12 +928,14 @@ class LabRoomScene extends Phaser.Scene {
     const dist = Math.hypot(dx, dy);
 
     if (dist <= speed) {
-      const clampedX = !this.isAccessHall || isWalkableAccessHall(this.targetPos.x, this.player.y)
-        ? this.targetPos.x
-        : this.player.x;
-      const clampedY = !this.isAccessHall || isWalkableAccessHall(clampedX, this.targetPos.y)
-        ? this.targetPos.y
-        : this.player.y;
+      const clampedX =
+        !this.hasFixedRoomLayout || this.isWalkableRoom(this.targetPos.x, this.player.y)
+          ? this.targetPos.x
+          : this.player.x;
+      const clampedY =
+        !this.hasFixedRoomLayout || this.isWalkableRoom(clampedX, this.targetPos.y)
+          ? this.targetPos.y
+          : this.player.y;
       this.player.setPosition(clampedX, clampedY);
       this.targetPos = null;
       this.player.setFlipX(false);
@@ -863,11 +955,11 @@ class LabRoomScene extends Phaser.Scene {
       const nextY = this.player.y + stepY;
 
       let moved = false;
-      if (!this.isAccessHall || isWalkableAccessHall(nextX, this.player.y)) {
+      if (!this.hasFixedRoomLayout || this.isWalkableRoom(nextX, this.player.y)) {
         this.player.x = nextX;
         moved = true;
       }
-      if (!this.isAccessHall || isWalkableAccessHall(this.player.x, nextY)) {
+      if (!this.hasFixedRoomLayout || this.isWalkableRoom(this.player.x, nextY)) {
         this.player.y = nextY;
         moved = true;
       }
@@ -915,7 +1007,8 @@ class LabRoomScene extends Phaser.Scene {
       duration: 180,
       ease: 'Quad.easeIn',
       onComplete: () => {
-        this.door.setTexture('door-open').clearTint();
+        // Swap to the room-specific open door sprite (Room 2 uses door-open-room2)
+        this.door.setTexture(this.getOpenDoorTexture()).clearTint();
         this.tweens.add({
           targets: this.door,
           scaleX: targetScaleX,

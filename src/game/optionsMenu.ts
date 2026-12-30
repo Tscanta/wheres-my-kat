@@ -26,8 +26,8 @@ export interface DevSettings {
 
 export const devSettings: DevSettings = {
   unlocked: false,
-  masterKey: false,
-  showHitboxes: false,
+  masterKey: true,
+  showHitboxes: true,
 };
 
 // ============================================================================
@@ -375,10 +375,10 @@ export function openOptionsMenu(callbacks: OptionsMenuCallbacks) {
   `;
   document.head.appendChild(style);
 
-  const levelButtonsHtml = ALL_LEVELS.map(
-    (lvl, idx) =>
-      `<button type="button" class="kat-opt-level-btn" data-level="${idx}">Room ${idx + 1} — ${lvl.name}</button>`
-  ).join('');
+  const levelButtonsHtml = ALL_LEVELS.map((lvl, idx) => {
+    const cleanName = lvl.name.replace(/^Level\s*\d+\s*[—–-]\s*/i, '');
+    return `<button type="button" class="kat-opt-level-btn" data-level="${idx}">Room ${idx + 1} - ${cleanName}</button>`;
+  }).join('');
 
   const savedSummary = JSON.parse(localStorage.getItem('kat_summary') || '{}');
 

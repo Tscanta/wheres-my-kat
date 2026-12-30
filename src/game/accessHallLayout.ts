@@ -23,7 +23,7 @@ export interface FixedHallSlot {
 }
 
 // Keep existing door placement & stop point untouched
-export const ACCESS_HALL_DOOR_POS = { x: 320, y: 60 };
+export const ACCESS_HALL_DOOR_POS = { x: 320, y: 58 };
 export const ACCESS_HALL_DOOR_STOP = { x: 320, y: 116 };
 export const ACCESS_HALL_PLAYER_START = { x: 320, y: 236 };
 
