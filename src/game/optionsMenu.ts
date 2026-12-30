@@ -27,7 +27,7 @@ export interface DevSettings {
 export const devSettings: DevSettings = {
   unlocked: false,
   masterKey: false,
-  showHitboxes: false,
+  showHitboxes: true,
 };
 
 // ============================================================================

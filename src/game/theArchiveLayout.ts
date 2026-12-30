@@ -20,9 +20,9 @@ export const THE_ARCHIVE_DOOR_STOP = { x: 320, y: 116 };
 export const THE_ARCHIVE_PLAYER_START = { x: 320, y: 236 };
 
 // Walkable floor bounds for Room 4 (adjust to match your Archive PNG)
-const WALKABLE_RECTS: RectBox[] = [
-  { x: 112, y: 120, width: 468, height: 158 },
-  { x: 280, y: 86, width: 80, height: 48 },
+export const WALKABLE_RECTS: RectBox[] = [
+  { x: 112, y: 74, width: 468, height: 204 }, // 8px higher than y: 82
+  { x: 280, y: 66, width: 80, height: 68 },   // 8px higher for the door gap
 ];
 
 // ============================================================================

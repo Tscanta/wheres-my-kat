@@ -79,7 +79,12 @@ import {
   THE_ARCHIVE_PLAYER_START,
   THE_ARCHIVE_PUZZLE_SLOTS,
   THE_ARCHIVE_SECRET_SLOT,
+  WALKABLE_RECTS as THE_ARCHIVE_WALKABLE_RECTS,
 } from './game/theArchiveLayout';
+import {
+  createWalkableRectOverlay,
+  type WalkableRectController,
+} from './game/walkableRectOverlay';
 
 type StageMode = 'menu' | 'cutscene' | 'gameplay';
 
@@ -90,6 +95,10 @@ interface AccessHallHitboxEntry {
   strokeAlpha: number;
   solvedColor?: number;
 }
+
+type DevSettingsWithWalkable = typeof devSettings & {
+  showWalkableRects?: boolean;
+};
 
 const INTRO_SLIDES: CutsceneSlide[] = [
   {
@@ -427,6 +436,8 @@ class LabRoomScene extends Phaser.Scene {
   private playerName = 'Subject';
   private gameFinished = false;
   private masterKey?: MasterKeyController;
+  private walkableOverlay?: WalkableRectController;
+  private walkableRectsVisible = false;
 
   // [LANDMARK: ROOM_FLAGS]
   private isAccessHall = false;
@@ -494,6 +505,7 @@ class LabRoomScene extends Phaser.Scene {
     this.targetPos = null;
     this.pendingAction = null;
     this.solvedIds.clear();
+    this.walkableRectsVisible = false;
   }
 
   preload() {
@@ -565,6 +577,25 @@ class LabRoomScene extends Phaser.Scene {
     return { x, y };
   }
 
+  private isWalkableRectOverlayEnabled(): boolean {
+    const dev = devSettings as DevSettingsWithWalkable;
+    if (typeof dev.showWalkableRects === 'boolean') {
+      return dev.showWalkableRects;
+    }
+    return this.walkableRectsVisible;
+  }
+
+  private toggleWalkableRects() {
+    const dev = devSettings as DevSettingsWithWalkable;
+    const next = !this.isWalkableRectOverlayEnabled();
+    this.walkableRectsVisible = next;
+    if (typeof dev.showWalkableRects === 'boolean') {
+      dev.showWalkableRects = next;
+    }
+    this.applyDevSettings();
+    this.updateHUD(`Walkable rects: ${next ? 'ON' : 'OFF'}`);
+  }
+
   private applyDevSettings() {
     for (const entry of this.accessHallHitboxes) {
       entry.rect.setVisible(true); // keep input hit-testing active when boxes are hidden
@@ -578,6 +609,7 @@ class LabRoomScene extends Phaser.Scene {
         entry.rect.setStrokeStyle(1.5, entry.baseColor, 0);
       }
     }
+    this.walkableOverlay?.setVisible(this.isWalkableRectOverlayEnabled());
     this.masterKey?.setEnabled(devSettings.masterKey);
   }
 
@@ -640,6 +672,11 @@ class LabRoomScene extends Phaser.Scene {
       this.add.image(320, 180, 'the-archive-map').setDisplaySize(640, 360).setDepth(-1);
     } else {
       this.add.rectangle(320, 180, 600, 320, lvl.floorColor).setStrokeStyle(4, 0x4b5563);
+    }
+
+    this.walkableOverlay = createWalkableRectOverlay(this);
+    if (this.isTheArchive) {
+      this.walkableOverlay.setRects(THE_ARCHIVE_WALKABLE_RECTS);
     }
 
     // Top-right OPTIONS button + Live Timer
@@ -995,6 +1032,14 @@ class LabRoomScene extends Phaser.Scene {
     });
     this.applyDevSettings();
 
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'F9') {
+        event.preventDefault();
+        this.toggleWalkableRects();
+      }
+    };
+    this.input.keyboard?.on('keydown', onKeyDown);
+
     this.isOverlayOpen = true;
     mountLevelTitleCard({
       levelNumber: lvl.id,
@@ -1009,9 +1054,11 @@ class LabRoomScene extends Phaser.Scene {
     });
 
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.input.keyboard?.off('keydown', onKeyDown);
       unmountLevelTitleCard();
       unmountPuzzleModal();
       unmountGameCompleteModal();
+      this.walkableOverlay?.destroy();
       this.masterKey?.destroy();
       unmountMasterKey();
     });
