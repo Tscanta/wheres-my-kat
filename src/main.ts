@@ -47,7 +47,7 @@ import {
   pickAccessHallSpawns,
   type WallSlot,
 } from './game/accessHallLayout';
-// Room 2 (Signal Vault) layout helpers — create src/game/signalVaultLayout.ts to match
+// Room 2 (Signal Vault) layout helpers
 import {
   clampToSignalVault,
   isWalkableSignalVault,
@@ -81,6 +81,30 @@ import {
   THE_ARCHIVE_SECRET_SLOT,
   WALKABLE_RECTS as THE_ARCHIVE_WALKABLE_RECTS,
 } from './game/theArchiveLayout';
+// Room 5 (System Core) layout helpers
+import {
+  clampToSystemCore,
+  isWalkableSystemCore,
+  SYSTEM_CORE_BOOKSHELF_SLOT,
+  SYSTEM_CORE_DOOR_POS,
+  SYSTEM_CORE_DOOR_STOP,
+  SYSTEM_CORE_PLAYER_START,
+  SYSTEM_CORE_PUZZLE_SLOTS,
+  SYSTEM_CORE_SECRET_SLOT,
+  WALKABLE_RECTS as SYSTEM_CORE_WALKABLE_RECTS,
+} from './game/systemCoreLayout';
+// Room 6 (Genesis Chamber) layout helpers
+import {
+  clampToGenesisChamber,
+  GENESIS_CHAMBER_BOOKSHELF_SLOT,
+  GENESIS_CHAMBER_DOOR_POS,
+  GENESIS_CHAMBER_DOOR_STOP,
+  GENESIS_CHAMBER_PLAYER_START,
+  GENESIS_CHAMBER_PUZZLE_SLOTS,
+  GENESIS_CHAMBER_SECRET_SLOT,
+  isWalkableGenesisChamber,
+  WALKABLE_RECTS as GENESIS_CHAMBER_WALKABLE_RECTS,
+} from './game/genesisChamberLayout';
 import {
   createWalkableRectOverlay,
   type WalkableRectController,
@@ -444,6 +468,8 @@ class LabRoomScene extends Phaser.Scene {
   private isSignalVault = false; // Room 2 (Signal Vault) flag
   private isNeuralResearch = false; // Room 3 (Neural Research) flag
   private isTheArchive = false; // Room 4 (The Archive) flag
+  private isSystemCore = false; // Room 5 (System Core) flag
+  private isGenesisChamber = false; // Room 6 (Genesis Chamber) flag
   private hallSpawns: Map<string, WallSlot> = new Map();
   private accessHallHitboxes: AccessHallHitboxEntry[] = []; // shared visual hitbox list for fixed rooms
 
@@ -496,6 +522,8 @@ class LabRoomScene extends Phaser.Scene {
     this.isSignalVault = this.levelIndex === 1;
     this.isNeuralResearch = this.levelIndex === 2;
     this.isTheArchive = this.levelIndex === 3;
+    this.isSystemCore = this.levelIndex === 4;
+    this.isGenesisChamber = this.levelIndex === 5;
     this.hallSpawns.clear();
     this.accessHallHitboxes.length = 0;
     this.doorOpened = false;
@@ -511,24 +539,22 @@ class LabRoomScene extends Phaser.Scene {
   preload() {
     preloadPlayerSprites(this);
     this.load.image('access-hall-map', resolveAssetUrl('assets/maps/access-hall.png'));
-    // EDIT HERE: change filename if your Signal Vault PNG in public/assets/maps/ has a different name
     this.load.image('signal-vault-map', resolveAssetUrl('assets/maps/signal-vault.png'));
-    // EDIT HERE: change filename if your Neural Research PNG in public/assets/maps/ has a different name
     this.load.image('neural-research-map', resolveAssetUrl('assets/maps/neural-research.png'));
-    // EDIT HERE: change filename if your Archive PNG in public/assets/maps/ has a different name
     this.load.image('the-archive-map', resolveAssetUrl('assets/maps/the-archive.png'));
+    this.load.image('system-core-map', resolveAssetUrl('assets/maps/system-core.png'));
+    this.load.image('genesis-chamber-map', resolveAssetUrl('assets/maps/genesis-chamber.png'));
     this.load.image('puzzle-comp', resolveAssetUrl('assets/objects/puzzle-comp.jpg'));
     this.load.image('door-close', resolveAssetUrl('assets/objects/door_close.png'));
     this.load.image('door-open', resolveAssetUrl('assets/objects/door_open.png'));
-    // Room 2 (Signal Vault) door sprites — keep Room 1 on door-close / door-open
     this.load.image('door-close-room2', resolveAssetUrl('assets/objects/door_close_room2.png'));
     this.load.image('door-open-room2', resolveAssetUrl('assets/objects/door_open_room2.png'));
-    // Room 3 (Neural Research) door sprites — only used in Room 3
     this.load.image('door-close-room3', resolveAssetUrl('assets/objects/door_close_room3.png'));
     this.load.image('door-open-room3', resolveAssetUrl('assets/objects/door_open_room3.png'));
-    // Room 4 (The Archive) door sprites — only used in Room 4
     this.load.image('door-close-room4', resolveAssetUrl('assets/objects/door_close_room4.png'));
     this.load.image('door-open-room4', resolveAssetUrl('assets/objects/door_open_room4.png'));
+    this.load.image('door-close-room5', resolveAssetUrl('assets/objects/door_close_room5.png'));
+    this.load.image('door-open-room5', resolveAssetUrl('assets/objects/door_open_room5.png'));
   }
 
   private get level(): LevelConfig {
@@ -540,23 +566,30 @@ class LabRoomScene extends Phaser.Scene {
       this.isAccessHall ||
       this.isSignalVault ||
       this.isNeuralResearch ||
-      this.isTheArchive
+      this.isTheArchive ||
+      this.isSystemCore ||
+      this.isGenesisChamber
     );
   }
 
   private getClosedDoorTexture(): string {
+    if (this.isGenesisChamber) return 'door-close-room5';
+    if (this.isSystemCore) return 'door-close-room5';
     if (this.isTheArchive) return 'door-close-room4';
     if (this.isNeuralResearch) return 'door-close-room3';
     return this.isSignalVault ? 'door-close-room2' : 'door-close';
   }
 
   private getOpenDoorTexture(): string {
+    if (this.isGenesisChamber) return 'door-open-room5';
+    if (this.isSystemCore) return 'door-open-room5';
     if (this.isTheArchive) return 'door-open-room4';
     if (this.isNeuralResearch) return 'door-open-room3';
     return this.isSignalVault ? 'door-open-room2' : 'door-open';
   }
 
   private getDoorSize(): { width: number; height: number } {
+    if (this.isSystemCore) return { width: 64, height: 108 };
     if (this.isNeuralResearch) return { width: 62, height: 106 };
     return { width: 44, height: 76 };
   }
@@ -566,6 +599,8 @@ class LabRoomScene extends Phaser.Scene {
     if (this.isSignalVault) return isWalkableSignalVault(x, y);
     if (this.isNeuralResearch) return isWalkableNeuralResearch(x, y);
     if (this.isTheArchive) return isWalkableTheArchive(x, y);
+    if (this.isSystemCore) return isWalkableSystemCore(x, y);
+    if (this.isGenesisChamber) return isWalkableGenesisChamber(x, y);
     return true;
   }
 
@@ -574,6 +609,8 @@ class LabRoomScene extends Phaser.Scene {
     if (this.isSignalVault) return clampToSignalVault(x, y);
     if (this.isNeuralResearch) return clampToNeuralResearch(x, y);
     if (this.isTheArchive) return clampToTheArchive(x, y);
+    if (this.isSystemCore) return clampToSystemCore(x, y);
+    if (this.isGenesisChamber) return clampToGenesisChamber(x, y);
     return { x, y };
   }
 
@@ -598,7 +635,7 @@ class LabRoomScene extends Phaser.Scene {
 
   private applyDevSettings() {
     for (const entry of this.accessHallHitboxes) {
-      entry.rect.setVisible(true); // keep input hit-testing active when boxes are hidden
+      entry.rect.setVisible(true);
       if (devSettings.showHitboxes) {
         const strokeColor = entry.solvedColor ?? entry.baseColor;
         const strokeWidth = entry.solvedColor ? 2.5 : 1.5;
@@ -670,6 +707,10 @@ class LabRoomScene extends Phaser.Scene {
       this.add.image(320, 180, 'neural-research-map').setDisplaySize(640, 360).setDepth(-1);
     } else if (this.isTheArchive) {
       this.add.image(320, 180, 'the-archive-map').setDisplaySize(640, 360).setDepth(-1);
+    } else if (this.isSystemCore) {
+      this.add.image(320, 180, 'system-core-map').setDisplaySize(640, 360).setDepth(-1);
+    } else if (this.isGenesisChamber) {
+      this.add.image(320, 180, 'genesis-chamber-map').setDisplaySize(640, 360).setDepth(-1);
     } else {
       this.add.rectangle(320, 180, 600, 320, lvl.floorColor).setStrokeStyle(4, 0x4b5563);
     }
@@ -677,6 +718,10 @@ class LabRoomScene extends Phaser.Scene {
     this.walkableOverlay = createWalkableRectOverlay(this);
     if (this.isTheArchive) {
       this.walkableOverlay.setRects(THE_ARCHIVE_WALKABLE_RECTS);
+    } else if (this.isSystemCore) {
+      this.walkableOverlay.setRects(SYSTEM_CORE_WALKABLE_RECTS);
+    } else if (this.isGenesisChamber) {
+      this.walkableOverlay.setRects(GENESIS_CHAMBER_WALKABLE_RECTS);
     }
 
     // Top-right OPTIONS button + Live Timer
@@ -732,7 +777,7 @@ class LabRoomScene extends Phaser.Scene {
     this.statusText = this.add.text(32, 332, '', { fontSize: '12px', color: '#e5e7eb' });
     this.updateHUD('Click anywhere to move.');
 
-    // [LANDMARK: DOOR_SETUP] — Rooms 1–4 share the door position setup
+    // [LANDMARK: DOOR_SETUP]
     const doorX = this.isAccessHall
       ? ACCESS_HALL_DOOR_POS.x
       : this.isSignalVault
@@ -741,7 +786,11 @@ class LabRoomScene extends Phaser.Scene {
           ? NEURAL_RESEARCH_DOOR_POS.x
           : this.isTheArchive
             ? THE_ARCHIVE_DOOR_POS.x
-            : lvl.doorPos.x;
+            : this.isSystemCore
+              ? SYSTEM_CORE_DOOR_POS.x
+              : this.isGenesisChamber
+                ? GENESIS_CHAMBER_DOOR_POS.x
+                : lvl.doorPos.x;
     const doorY = this.isAccessHall
       ? ACCESS_HALL_DOOR_POS.y
       : this.isSignalVault
@@ -750,7 +799,11 @@ class LabRoomScene extends Phaser.Scene {
           ? NEURAL_RESEARCH_DOOR_POS.y
           : this.isTheArchive
             ? THE_ARCHIVE_DOOR_POS.y
-            : lvl.doorPos.y;
+            : this.isSystemCore
+              ? SYSTEM_CORE_DOOR_POS.y
+              : this.isGenesisChamber
+                ? GENESIS_CHAMBER_DOOR_POS.y
+                : lvl.doorPos.y;
     const doorSize = this.getDoorSize();
     this.door = this.add
       .image(doorX, doorY, this.getClosedDoorTexture())
@@ -901,6 +954,68 @@ class LabRoomScene extends Phaser.Scene {
           interactPos = { x: fixedSlot.interactX, y: fixedSlot.interactY };
           showLabel = false;
         }
+      } else if (this.isSystemCore) {
+        if (obj.kind === 'story') {
+          spawnX = SYSTEM_CORE_BOOKSHELF_SLOT.x;
+          spawnY = SYSTEM_CORE_BOOKSHELF_SLOT.y;
+          boxW = SYSTEM_CORE_BOOKSHELF_SLOT.width;
+          boxH = SYSTEM_CORE_BOOKSHELF_SLOT.height;
+          interactPos = {
+            x: SYSTEM_CORE_BOOKSHELF_SLOT.interactX,
+            y: SYSTEM_CORE_BOOKSHELF_SLOT.interactY,
+          };
+          showLabel = false;
+        } else if (obj.kind === 'puzzle' && obj.isSecret) {
+          spawnX = SYSTEM_CORE_SECRET_SLOT.x;
+          spawnY = SYSTEM_CORE_SECRET_SLOT.y;
+          boxW = SYSTEM_CORE_SECRET_SLOT.width;
+          boxH = SYSTEM_CORE_SECRET_SLOT.height;
+          interactPos = {
+            x: SYSTEM_CORE_SECRET_SLOT.interactX,
+            y: SYSTEM_CORE_SECRET_SLOT.interactY,
+          };
+        } else if (obj.kind === 'puzzle') {
+          const fixedSlot =
+            SYSTEM_CORE_PUZZLE_SLOTS[puzzleSlotIdx % SYSTEM_CORE_PUZZLE_SLOTS.length];
+          puzzleSlotIdx++;
+          spawnX = fixedSlot.x;
+          spawnY = fixedSlot.y;
+          boxW = fixedSlot.width;
+          boxH = fixedSlot.height;
+          interactPos = { x: fixedSlot.interactX, y: fixedSlot.interactY };
+          showLabel = false;
+        }
+      } else if (this.isGenesisChamber) {
+        if (obj.kind === 'story') {
+          spawnX = GENESIS_CHAMBER_BOOKSHELF_SLOT.x;
+          spawnY = GENESIS_CHAMBER_BOOKSHELF_SLOT.y;
+          boxW = GENESIS_CHAMBER_BOOKSHELF_SLOT.width;
+          boxH = GENESIS_CHAMBER_BOOKSHELF_SLOT.height;
+          interactPos = {
+            x: GENESIS_CHAMBER_BOOKSHELF_SLOT.interactX,
+            y: GENESIS_CHAMBER_BOOKSHELF_SLOT.interactY,
+          };
+          showLabel = false;
+        } else if (obj.kind === 'puzzle' && obj.isSecret) {
+          spawnX = GENESIS_CHAMBER_SECRET_SLOT.x;
+          spawnY = GENESIS_CHAMBER_SECRET_SLOT.y;
+          boxW = GENESIS_CHAMBER_SECRET_SLOT.width;
+          boxH = GENESIS_CHAMBER_SECRET_SLOT.height;
+          interactPos = {
+            x: GENESIS_CHAMBER_SECRET_SLOT.interactX,
+            y: GENESIS_CHAMBER_SECRET_SLOT.interactY,
+          };
+        } else if (obj.kind === 'puzzle') {
+          const fixedSlot =
+            GENESIS_CHAMBER_PUZZLE_SLOTS[puzzleSlotIdx % GENESIS_CHAMBER_PUZZLE_SLOTS.length];
+          puzzleSlotIdx++;
+          spawnX = fixedSlot.x;
+          spawnY = fixedSlot.y;
+          boxW = fixedSlot.width;
+          boxH = fixedSlot.height;
+          interactPos = { x: fixedSlot.interactX, y: fixedSlot.interactY };
+          showLabel = false;
+        }
       } else if (picked && obj.kind === 'puzzle') {
         slot = obj.isSecret ? picked.secret : picked.computers[regularIdx++];
         if (slot) {
@@ -996,7 +1111,11 @@ class LabRoomScene extends Phaser.Scene {
           ? NEURAL_RESEARCH_PLAYER_START.x
           : this.isTheArchive
             ? THE_ARCHIVE_PLAYER_START.x
-            : lvl.playerStart.x;
+            : this.isSystemCore
+              ? SYSTEM_CORE_PLAYER_START.x
+              : this.isGenesisChamber
+                ? GENESIS_CHAMBER_PLAYER_START.x
+                : lvl.playerStart.x;
     const startY = this.isAccessHall
       ? ACCESS_HALL_PLAYER_START.y
       : this.isSignalVault
@@ -1005,7 +1124,11 @@ class LabRoomScene extends Phaser.Scene {
           ? NEURAL_RESEARCH_PLAYER_START.y
           : this.isTheArchive
             ? THE_ARCHIVE_PLAYER_START.y
-            : lvl.playerStart.y;
+            : this.isSystemCore
+              ? SYSTEM_CORE_PLAYER_START.y
+              : this.isGenesisChamber
+                ? GENESIS_CHAMBER_PLAYER_START.y
+                : lvl.playerStart.y;
     this.player = this.add
       .sprite(startX, startY, 'player-front-idle')
       .setDisplaySize(36, 36);
@@ -1093,7 +1216,11 @@ class LabRoomScene extends Phaser.Scene {
             ? { ...NEURAL_RESEARCH_DOOR_STOP }
             : this.isTheArchive
               ? { ...THE_ARCHIVE_DOOR_STOP }
-              : { x: lvl.doorPos.x - 42, y: lvl.doorPos.y };
+              : this.isSystemCore
+                ? { ...SYSTEM_CORE_DOOR_STOP }
+                : this.isGenesisChamber
+                  ? { ...GENESIS_CHAMBER_DOOR_STOP }
+                  : { x: lvl.doorPos.x - 42, y: lvl.doorPos.y };
       this.pendingAction = () => this.tryDoor();
     });
   }
