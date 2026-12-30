@@ -1,5 +1,8 @@
 import { ALL_LEVELS } from './levels';
 
+// ============================================================================
+// AUDIO SETTINGS
+// ============================================================================
 export interface AudioSettings {
   muted: boolean;
   volume: number; // 0 - 100
@@ -10,12 +13,37 @@ export const audioSettings: AudioSettings = {
   volume: 80,
 };
 
+// ============================================================================
+// DEV MODE SETTINGS
+// Change DEV_MODE_PIN here if you ever want a different 4-digit code.
+// ============================================================================
+export const DEV_MODE_PIN = '2007';
+
+export interface DevSettings {
+  unlocked: boolean;
+  masterKey: boolean;
+  showHitboxes: boolean;
+}
+
+export const devSettings: DevSettings = {
+  unlocked: false,
+  masterKey: false,
+  showHitboxes: true, // matches current tinted hitboxes on Level 1
+};
+
+// ============================================================================
+// CALLBACKS
+// ============================================================================
 export interface OptionsMenuCallbacks {
   onClose: () => void;
   onSelectLevel: (levelIndex: number) => void;
   onExitToMenu: () => void;
+  onDevChange?: () => void; // optional so existing callers don't break
 }
 
+// ============================================================================
+// OPTIONS MENU
+// ============================================================================
 export function openOptionsMenu(callbacks: OptionsMenuCallbacks) {
   closeOptionsMenu();
 
@@ -273,9 +301,85 @@ export function openOptionsMenu(callbacks: OptionsMenuCallbacks) {
       border-bottom: 1px solid rgba(226, 214, 190, 0.35);
       padding: 14px 16px;
     }
+
+    /* ---------------- DEV MODE STYLES ---------------- */
+    .kat-opt-dev-box {
+      background: rgba(10, 18, 34, 0.72);
+      border-top: 1px solid rgba(226, 214, 190, 0.35);
+      border-bottom: 1px solid rgba(226, 214, 190, 0.35);
+      padding: 16px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .kat-opt-pin-row {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+    }
+
+    .kat-opt-pin-input {
+      flex: 1;
+      appearance: none;
+      background: rgba(4, 8, 16, 0.9);
+      border: 1px solid rgba(226, 214, 190, 0.45);
+      color: #f5efe2;
+      font-family: inherit;
+      font-size: 1rem;
+      letter-spacing: 0.25em;
+      padding: 9px 12px;
+      outline: none;
+    }
+
+    .kat-opt-pin-input:focus {
+      border-color: #f3ead8;
+    }
+
+    .kat-opt-dev-error {
+      font-size: 0.85rem;
+      color: #f3b5a8;
+      min-height: 1.1em;
+    }
+
+    .kat-opt-dev-toggle {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 12px;
+      border: 1px solid rgba(226, 214, 190, 0.25);
+      background: rgba(4, 8, 16, 0.45);
+      font-size: 0.95rem;
+      letter-spacing: 0.1em;
+    }
+
+    .kat-opt-toggle-btn {
+      appearance: none;
+      min-width: 72px;
+      padding: 6px 12px;
+      font-family: inherit;
+      font-size: 0.85rem;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      cursor: pointer;
+      border: 1px solid rgba(226, 214, 190, 0.45);
+      background: transparent;
+      color: #e6dcc8;
+      transition: background 120ms ease, color 120ms ease;
+    }
+
+    .kat-opt-toggle-btn.on {
+      background: #22c55e;
+      color: #052e16;
+      border-color: #86efac;
+    }
   `;
   document.head.appendChild(style);
 
+  // --------------------------------------------------------------------------
+  // BUILD HTML
+  // --------------------------------------------------------------------------
   const levelButtonsHtml = ALL_LEVELS.map(
     (lvl, idx) =>
       `<button type="button" class="kat-opt-level-btn" data-level="${idx}">Room ${idx + 1} — ${lvl.name}</button>`
@@ -292,6 +396,7 @@ export function openOptionsMenu(callbacks: OptionsMenuCallbacks) {
         <button type="button" class="kat-opt-back" id="kat-opt-back">← Go Back</button>
       </div>
 
+      <!-- MAIN VIEW -->
       <div id="kat-opt-main">
         <div class="kat-opt-audio-box">
           <div class="kat-opt-audio-label">Audio</div>
@@ -316,14 +421,17 @@ export function openOptionsMenu(callbacks: OptionsMenuCallbacks) {
         <div class="kat-opt-stack">
           <button type="button" class="kat-opt-btn" data-nav="levels">Choose Level</button>
           <button type="button" class="kat-opt-btn" data-nav="summary">Story Summary</button>
+          <button type="button" class="kat-opt-btn" data-nav="dev">Dev Mode</button>
           <button type="button" class="kat-opt-btn danger" data-nav="exit">Exit to Menu</button>
         </div>
       </div>
 
+      <!-- CHOOSE LEVEL SUBVIEW -->
       <div id="kat-opt-levels" class="kat-opt-subview">
         <div class="kat-opt-level-grid">${levelButtonsHtml}</div>
       </div>
 
+      <!-- STORY SUMMARY SUBVIEW -->
       <div id="kat-opt-summary" class="kat-opt-subview">
         <div class="kat-opt-summary">
           Levels Completed: ${savedSummary.levelsCleared ?? 0} / ${ALL_LEVELS.length}<br />
@@ -332,30 +440,117 @@ export function openOptionsMenu(callbacks: OptionsMenuCallbacks) {
           Player Name: ${localStorage.getItem('kat_player_name') || 'Subject'}
         </div>
       </div>
+
+      <!-- DEV MODE SUBVIEW (PIN GATE + TOGGLES) -->
+      <div id="kat-opt-dev" class="kat-opt-subview">
+        <div id="kat-opt-dev-locked" class="kat-opt-dev-box">
+          <div class="kat-opt-audio-label">Enter PIN to Unlock Dev Mode</div>
+          <div class="kat-opt-pin-row">
+            <input
+              type="password"
+              inputmode="numeric"
+              maxlength="4"
+              id="kat-opt-pin-input"
+              class="kat-opt-pin-input"
+              placeholder="••••"
+              autocomplete="off"
+            />
+            <button type="button" class="kat-opt-back" id="kat-opt-pin-submit">Unlock</button>
+          </div>
+          <div class="kat-opt-dev-error" id="kat-opt-dev-error"></div>
+        </div>
+
+        <div id="kat-opt-dev-unlocked" class="kat-opt-dev-box" style="display: none;">
+          <div class="kat-opt-audio-label">Developer Controls</div>
+          <div class="kat-opt-dev-toggle">
+            <span>Master Key</span>
+            <button type="button" class="kat-opt-toggle-btn ${devSettings.masterKey ? 'on' : ''}" id="kat-opt-toggle-mk">
+              ${devSettings.masterKey ? 'ON' : 'OFF'}
+            </button>
+          </div>
+          <div class="kat-opt-dev-toggle">
+            <span>Show Hitboxes</span>
+            <button type="button" class="kat-opt-toggle-btn ${devSettings.showHitboxes ? 'on' : ''}" id="kat-opt-toggle-hb">
+              ${devSettings.showHitboxes ? 'ON' : 'OFF'}
+            </button>
+          </div>
+          <button type="button" class="kat-opt-back" id="kat-opt-dev-lock" style="align-self: flex-end;">
+            Lock Dev Mode
+          </button>
+        </div>
+      </div>
     </div>
   `;
   document.body.appendChild(backdrop);
 
+  // --------------------------------------------------------------------------
+  // ELEMENT REFS
+  // --------------------------------------------------------------------------
   const heading = backdrop.querySelector('#kat-opt-heading') as HTMLDivElement;
   const mainView = backdrop.querySelector('#kat-opt-main') as HTMLDivElement;
   const levelsView = backdrop.querySelector('#kat-opt-levels') as HTMLDivElement;
   const summaryView = backdrop.querySelector('#kat-opt-summary') as HTMLDivElement;
+  const devView = backdrop.querySelector('#kat-opt-dev') as HTMLDivElement;
   const backBtn = backdrop.querySelector('#kat-opt-back') as HTMLButtonElement;
+
   const muteInput = backdrop.querySelector('#kat-opt-mute') as HTMLInputElement;
   const volumeInput = backdrop.querySelector('#kat-opt-volume') as HTMLInputElement;
   const volumeLabel = backdrop.querySelector('#kat-opt-vol-label') as HTMLSpanElement;
 
-  let subview: 'main' | 'levels' | 'summary' = 'main';
+  // Dev Mode refs
+  const devLockedBox = backdrop.querySelector('#kat-opt-dev-locked') as HTMLDivElement;
+  const devUnlockedBox = backdrop.querySelector('#kat-opt-dev-unlocked') as HTMLDivElement;
+  const pinInput = backdrop.querySelector('#kat-opt-pin-input') as HTMLInputElement;
+  const pinSubmit = backdrop.querySelector('#kat-opt-pin-submit') as HTMLButtonElement;
+  const devError = backdrop.querySelector('#kat-opt-dev-error') as HTMLDivElement;
+  const toggleMkBtn = backdrop.querySelector('#kat-opt-toggle-mk') as HTMLButtonElement;
+  const toggleHbBtn = backdrop.querySelector('#kat-opt-toggle-hb') as HTMLButtonElement;
+  const devLockBtn = backdrop.querySelector('#kat-opt-dev-lock') as HTMLButtonElement;
 
-  const setSubview = (next: 'main' | 'levels' | 'summary') => {
+  // --------------------------------------------------------------------------
+  // SUBVIEW NAVIGATION
+  // --------------------------------------------------------------------------
+  let subview: 'main' | 'levels' | 'summary' | 'dev' = 'main';
+
+  const syncDevUI = () => {
+    devLockedBox.style.display = devSettings.unlocked ? 'none' : 'flex';
+    devUnlockedBox.style.display = devSettings.unlocked ? 'flex' : 'none';
+
+    toggleMkBtn.textContent = devSettings.masterKey ? 'ON' : 'OFF';
+    toggleMkBtn.classList.toggle('on', devSettings.masterKey);
+
+    toggleHbBtn.textContent = devSettings.showHitboxes ? 'ON' : 'OFF';
+    toggleHbBtn.classList.toggle('on', devSettings.showHitboxes);
+  };
+
+  const setSubview = (next: 'main' | 'levels' | 'summary' | 'dev') => {
     subview = next;
     mainView.style.display = next === 'main' ? '' : 'none';
     levelsView.classList.toggle('active', next === 'levels');
     summaryView.classList.toggle('active', next === 'summary');
+    devView.classList.toggle('active', next === 'dev');
     heading.textContent =
-      next === 'levels' ? 'Choose Level' : next === 'summary' ? 'Story Summary' : 'Options';
+      next === 'levels'
+        ? 'Choose Level'
+        : next === 'summary'
+          ? 'Story Summary'
+          : next === 'dev'
+            ? 'Dev Mode'
+            : 'Options';
+
+    if (next === 'dev') {
+      devError.textContent = '';
+      pinInput.value = '';
+      syncDevUI();
+      if (!devSettings.unlocked) {
+        setTimeout(() => pinInput.focus(), 0);
+      }
+    }
   };
 
+  // --------------------------------------------------------------------------
+  // AUDIO HANDLERS
+  // --------------------------------------------------------------------------
   muteInput.addEventListener('change', () => {
     audioSettings.muted = muteInput.checked;
     callbacks.onClose();
@@ -368,6 +563,48 @@ export function openOptionsMenu(callbacks: OptionsMenuCallbacks) {
     callbacks.onClose();
   });
 
+  // --------------------------------------------------------------------------
+  // DEV MODE HANDLERS
+  // --------------------------------------------------------------------------
+  const tryUnlockDev = () => {
+    if (pinInput.value.trim() === DEV_MODE_PIN) {
+      devSettings.unlocked = true;
+      devError.textContent = '';
+      pinInput.value = '';
+      syncDevUI();
+      callbacks.onDevChange?.();
+    } else {
+      devError.textContent = 'Invalid PIN.';
+      pinInput.value = '';
+      pinInput.focus();
+    }
+  };
+
+  pinSubmit.addEventListener('click', tryUnlockDev);
+  pinInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') tryUnlockDev();
+  });
+
+  toggleMkBtn.addEventListener('click', () => {
+    devSettings.masterKey = !devSettings.masterKey;
+    syncDevUI();
+    callbacks.onDevChange?.();
+  });
+
+  toggleHbBtn.addEventListener('click', () => {
+    devSettings.showHitboxes = !devSettings.showHitboxes;
+    syncDevUI();
+    callbacks.onDevChange?.();
+  });
+
+  devLockBtn.addEventListener('click', () => {
+    devSettings.unlocked = false;
+    syncDevUI();
+  });
+
+  // --------------------------------------------------------------------------
+  // BACK & CLICK DELEGATION
+  // --------------------------------------------------------------------------
   backBtn.addEventListener('click', () => {
     if (subview !== 'main') {
       setSubview('main');
@@ -384,6 +621,7 @@ export function openOptionsMenu(callbacks: OptionsMenuCallbacks) {
       const nav = navBtn.dataset.nav;
       if (nav === 'levels') setSubview('levels');
       else if (nav === 'summary') setSubview('summary');
+      else if (nav === 'dev') setSubview('dev');
       else if (nav === 'exit') {
         closeOptionsMenu();
         callbacks.onExitToMenu();
@@ -400,6 +638,9 @@ export function openOptionsMenu(callbacks: OptionsMenuCallbacks) {
   });
 }
 
+// ============================================================================
+// CLOSE / CLEANUP
+// ============================================================================
 export function closeOptionsMenu() {
   document.getElementById('kat-options-backdrop')?.remove();
   document.getElementById('kat-options-style')?.remove();

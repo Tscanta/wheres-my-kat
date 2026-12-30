@@ -35,9 +35,13 @@ import {
   type MasterKeyController,
 } from './game/masterKey';
 import {
+  ACCESS_HALL_BOOKSHELF_SLOT,
   ACCESS_HALL_DOOR_POS,
   ACCESS_HALL_DOOR_STOP,
   ACCESS_HALL_PLAYER_START,
+  ACCESS_HALL_PUZZLE_SLOTS,
+  ACCESS_HALL_SECRET_SLOT,
+  clampToAccessHall,
   getWallInteractPos,
   isWalkableAccessHall,
   pickAccessHallSpawns,
@@ -104,6 +108,7 @@ function formatTime(ms: number): string {
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
+// [LANDMARK: STAGE_MODE]
 function setStageMode(mode: StageMode, mediaSrc?: string) {
   const app = document.getElementById('app') as HTMLDivElement | null;
   const bgImg = document.getElementById('menu-backdrop') as HTMLDivElement | null;
@@ -400,7 +405,7 @@ class LabRoomScene extends Phaser.Scene {
   private isOverlayOpen = false;
   private solvedIds = new Set<string>();
 
-  // Visual Novel UI
+  // [LANDMARK: DIALOGUE_UI]
   private dialogueGroup!: Phaser.GameObjects.Container;
   private nameBoxBg!: Phaser.GameObjects.Rectangle;
   private dialogueName!: Phaser.GameObjects.Text;
@@ -466,6 +471,9 @@ class LabRoomScene extends Phaser.Scene {
     }
     if (objView instanceof Phaser.GameObjects.Image) {
       objView.setAlpha(1).setTint(obj.isSecret ? 0xf59e0b : 0x22c55e);
+    } else if (this.isAccessHall) {
+      // EDIT HERE: solved outline color/thickness on Level 1 tinted hitboxes
+      objView.setStrokeStyle(2.5, obj.isSecret ? 0xf59e0b : 0x22c55e, 1);
     } else {
       objView.setAlpha(1).setFillStyle(obj.isSecret ? 0xf59e0b : 0x22c55e);
     }
@@ -550,7 +558,7 @@ class LabRoomScene extends Phaser.Scene {
     this.statusText = this.add.text(32, 332, '', { fontSize: '12px', color: '#e5e7eb' });
     this.updateHUD('Click anywhere to move.');
 
-    // Exit door (front double-door alcove in Level 1)
+    // [LANDMARK: DOOR_SETUP] — DO NOT MOVE doorX / doorY here; keep existing door placement
     const doorX = this.isAccessHall ? ACCESS_HALL_DOOR_POS.x : lvl.doorPos.x;
     const doorY = this.isAccessHall ? ACCESS_HALL_DOOR_POS.y : lvl.doorPos.y;
     this.door = this.add
@@ -558,17 +566,64 @@ class LabRoomScene extends Phaser.Scene {
       .setDisplaySize(44, 76)
       .setInteractive({ useHandCursor: true });
 
-    // Spawn room objects (random wall slots for Level 1 computers + secret terminal)
+    // [LANDMARK: OBJECT_SPAWN]
+    // Level 1 uses slightly tinted rectangles over pre-placed props (computers, bookshelf/story, secret)
+    // instead of spawning puzzle-comp sprites. To nudge box positions, edit ACCESS_HALL_*_SLOT
+    // inside src/game/accessHallLayout.ts.
     const regularPuzzles = lvl.objects.filter((o) => o.kind === 'puzzle' && !o.isSecret);
     const picked = this.isAccessHall ? pickAccessHallSpawns(regularPuzzles.length) : null;
     let regularIdx = 0;
+    let puzzleSlotIdx = 0;
 
     lvl.objects.forEach((obj) => {
       let spawnX = obj.x;
       let spawnY = obj.y;
+      let boxW = obj.width;
+      let boxH = obj.height;
+      let interactPos = { x: spawnX, y: spawnY + obj.height / 2 + 22 };
       let slot: WallSlot | undefined;
+      let showLabel = !obj.isSecret;
 
-      if (picked && obj.kind === 'puzzle') {
+      if (this.isAccessHall) {
+        if (obj.kind === 'story') {
+          // Story object = bookshelf (formerly desk). Edit ACCESS_HALL_BOOKSHELF_SLOT in accessHallLayout.ts.
+          spawnX = ACCESS_HALL_BOOKSHELF_SLOT.x;
+          spawnY = ACCESS_HALL_BOOKSHELF_SLOT.y;
+          boxW = ACCESS_HALL_BOOKSHELF_SLOT.width;
+          boxH = ACCESS_HALL_BOOKSHELF_SLOT.height;
+          interactPos = {
+            x: ACCESS_HALL_BOOKSHELF_SLOT.interactX,
+            y: ACCESS_HALL_BOOKSHELF_SLOT.interactY,
+          };
+          showLabel = false;
+        } else if (obj.kind === 'puzzle' && obj.isSecret) {
+          // Secret terminal hitbox. Edit ACCESS_HALL_SECRET_SLOT in accessHallLayout.ts.
+          spawnX = ACCESS_HALL_SECRET_SLOT.x;
+          spawnY = ACCESS_HALL_SECRET_SLOT.y;
+          boxW = ACCESS_HALL_SECRET_SLOT.width;
+          boxH = ACCESS_HALL_SECRET_SLOT.height;
+          interactPos = {
+            x: ACCESS_HALL_SECRET_SLOT.interactX,
+            y: ACCESS_HALL_SECRET_SLOT.interactY,
+          };
+        } else if (obj.kind === 'puzzle') {
+          // Computer/puzzle hitboxes. Edit ACCESS_HALL_PUZZLE_SLOTS in accessHallLayout.ts.
+          const fixedSlot =
+            ACCESS_HALL_PUZZLE_SLOTS[puzzleSlotIdx % ACCESS_HALL_PUZZLE_SLOTS.length];
+          puzzleSlotIdx++;
+          spawnX = fixedSlot.x;
+          spawnY = fixedSlot.y;
+          boxW = fixedSlot.width;
+          boxH = fixedSlot.height;
+          interactPos = { x: fixedSlot.interactX, y: fixedSlot.interactY };
+          showLabel = false;
+
+          if (picked) {
+            slot = picked.computers[regularIdx++];
+            if (slot) this.hallSpawns.set(obj.puzzle?.id ?? obj.label, slot);
+          }
+        }
+      } else if (picked && obj.kind === 'puzzle') {
         slot = obj.isSecret ? picked.secret : picked.computers[regularIdx++];
         if (slot) {
           spawnX = slot.x;
@@ -577,8 +632,21 @@ class LabRoomScene extends Phaser.Scene {
         }
       }
 
-      const objView =
-        obj.kind === 'puzzle'
+      // EDIT HERE: hitbox tint colors & opacity for Level 1 (0.18-0.25 = slight tint, not invisible)
+      const hallTint = obj.isSecret
+        ? 0xf59e0b // amber = secret computer
+        : obj.kind === 'story'
+          ? 0x38bdf8 // cyan = bookshelf (story)
+          : 0x22c55e; // green = computer/puzzle
+      const hallFillAlpha = obj.isSecret ? 0.16 : 0.24;
+      const hallStrokeAlpha = 0.85;
+
+      const objView = this.isAccessHall
+        ? this.add
+            .rectangle(spawnX, spawnY, boxW, boxH, hallTint, hallFillAlpha)
+            .setStrokeStyle(1.5, hallTint, hallStrokeAlpha)
+            .setInteractive({ useHandCursor: true })
+        : obj.kind === 'puzzle'
           ? this.add
               .image(spawnX, spawnY, 'puzzle-comp')
               .setDisplaySize(obj.width, obj.height)
@@ -588,8 +656,8 @@ class LabRoomScene extends Phaser.Scene {
               .rectangle(spawnX, spawnY, obj.width, obj.height, obj.color, obj.isSecret ? 0.18 : 1)
               .setInteractive({ useHandCursor: true });
 
-      if (!obj.isSecret) {
-        this.add.text(spawnX - obj.width / 2 - 4, spawnY - obj.height / 2 - 18, obj.label, {
+      if (showLabel) {
+        this.add.text(spawnX - boxW / 2 - 4, spawnY - boxH / 2 - 18, obj.label, {
           fontSize: '11px',
           color: '#e2e8f0',
         });
@@ -597,9 +665,11 @@ class LabRoomScene extends Phaser.Scene {
 
       objView.on('pointerdown', () => {
         if (this.isOverlayOpen) return;
-        this.targetPos = slot
-          ? getWallInteractPos(slot)
-          : { x: spawnX, y: spawnY + obj.height / 2 + 22 };
+        this.targetPos = this.isAccessHall
+          ? clampToAccessHall(interactPos.x, interactPos.y)
+          : slot
+            ? getWallInteractPos(slot)
+            : { x: spawnX, y: spawnY + obj.height / 2 + 22 };
         this.pendingAction = () => {
           if (obj.kind === 'story' && obj.dialogue) {
             this.startDialogue(obj.dialogue);
@@ -630,13 +700,13 @@ class LabRoomScene extends Phaser.Scene {
       });
     });
 
-    // Player sprite (player2 4-direction set with directional idles)
+    // [LANDMARK: PLAYER_SPAWN]
     createPlayerAnimations(this);
     const startX = this.isAccessHall ? ACCESS_HALL_PLAYER_START.x : lvl.playerStart.x;
     const startY = this.isAccessHall ? ACCESS_HALL_PLAYER_START.y : lvl.playerStart.y;
     this.player = this.add
       .sprite(startX, startY, 'player-front-idle')
-      .setDisplaySize(36,36);
+      .setDisplaySize(36, 36);
     this.player.play(getPlayerIdleAnim(this.facing));
 
     this.buildDialogueUI();
@@ -690,15 +760,16 @@ class LabRoomScene extends Phaser.Scene {
         }
         if (currentlyOver.length > 0) return;
 
-        this.targetPos = {
-          x: Phaser.Math.Clamp(pointer.x, 40, 600),
-          y: Phaser.Math.Clamp(pointer.y, 44, 315),
-        };
+        const clampedX = Phaser.Math.Clamp(pointer.x, 40, 600);
+        const clampedY = Phaser.Math.Clamp(pointer.y, 44, 315);
+        this.targetPos = this.isAccessHall
+          ? clampToAccessHall(clampedX, clampedY)
+          : { x: clampedX, y: clampedY };
         this.pendingAction = null;
       }
     );
 
-    // Door click
+    // Door click (keeps existing ACCESS_HALL_DOOR_STOP target)
     this.door.on('pointerdown', () => {
       if (this.isOverlayOpen) return;
       this.targetPos = this.isAccessHall
@@ -708,6 +779,7 @@ class LabRoomScene extends Phaser.Scene {
     });
   }
 
+  // [LANDMARK: MOVEMENT_LOOP]
   update(_time: number, delta: number) {
     if (!this.gameFinished) {
       this.timerText.setText(`Time: ${formatTime(Date.now() - this.startTime)}`);
