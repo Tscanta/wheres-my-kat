@@ -15,7 +15,6 @@ export const audioSettings: AudioSettings = {
 
 // ============================================================================
 // DEV MODE SETTINGS
-// Change DEV_MODE_PIN here if you ever want a different 4-digit code.
 // ============================================================================
 export const DEV_MODE_PIN = '2007';
 
@@ -28,7 +27,7 @@ export interface DevSettings {
 export const devSettings: DevSettings = {
   unlocked: false,
   masterKey: false,
-  showHitboxes: true, // matches current tinted hitboxes on Level 1
+  showHitboxes: false,
 };
 
 // ============================================================================
@@ -38,7 +37,7 @@ export interface OptionsMenuCallbacks {
   onClose: () => void;
   onSelectLevel: (levelIndex: number) => void;
   onExitToMenu: () => void;
-  onDevChange?: () => void; // optional so existing callers don't break
+  onDevChange?: () => void;
 }
 
 // ============================================================================
@@ -302,7 +301,6 @@ export function openOptionsMenu(callbacks: OptionsMenuCallbacks) {
       padding: 14px 16px;
     }
 
-    /* ---------------- DEV MODE STYLES ---------------- */
     .kat-opt-dev-box {
       background: rgba(10, 18, 34, 0.72);
       border-top: 1px solid rgba(226, 214, 190, 0.35);
@@ -377,9 +375,6 @@ export function openOptionsMenu(callbacks: OptionsMenuCallbacks) {
   `;
   document.head.appendChild(style);
 
-  // --------------------------------------------------------------------------
-  // BUILD HTML
-  // --------------------------------------------------------------------------
   const levelButtonsHtml = ALL_LEVELS.map(
     (lvl, idx) =>
       `<button type="button" class="kat-opt-level-btn" data-level="${idx}">Room ${idx + 1} — ${lvl.name}</button>`
@@ -396,7 +391,6 @@ export function openOptionsMenu(callbacks: OptionsMenuCallbacks) {
         <button type="button" class="kat-opt-back" id="kat-opt-back">← Go Back</button>
       </div>
 
-      <!-- MAIN VIEW -->
       <div id="kat-opt-main">
         <div class="kat-opt-audio-box">
           <div class="kat-opt-audio-label">Audio</div>
@@ -426,12 +420,10 @@ export function openOptionsMenu(callbacks: OptionsMenuCallbacks) {
         </div>
       </div>
 
-      <!-- CHOOSE LEVEL SUBVIEW -->
       <div id="kat-opt-levels" class="kat-opt-subview">
         <div class="kat-opt-level-grid">${levelButtonsHtml}</div>
       </div>
 
-      <!-- STORY SUMMARY SUBVIEW -->
       <div id="kat-opt-summary" class="kat-opt-subview">
         <div class="kat-opt-summary">
           Levels Completed: ${savedSummary.levelsCleared ?? 0} / ${ALL_LEVELS.length}<br />
@@ -441,7 +433,6 @@ export function openOptionsMenu(callbacks: OptionsMenuCallbacks) {
         </div>
       </div>
 
-      <!-- DEV MODE SUBVIEW (PIN GATE + TOGGLES) -->
       <div id="kat-opt-dev" class="kat-opt-subview">
         <div id="kat-opt-dev-locked" class="kat-opt-dev-box">
           <div class="kat-opt-audio-label">Enter PIN to Unlock Dev Mode</div>
@@ -483,9 +474,6 @@ export function openOptionsMenu(callbacks: OptionsMenuCallbacks) {
   `;
   document.body.appendChild(backdrop);
 
-  // --------------------------------------------------------------------------
-  // ELEMENT REFS
-  // --------------------------------------------------------------------------
   const heading = backdrop.querySelector('#kat-opt-heading') as HTMLDivElement;
   const mainView = backdrop.querySelector('#kat-opt-main') as HTMLDivElement;
   const levelsView = backdrop.querySelector('#kat-opt-levels') as HTMLDivElement;
@@ -497,7 +485,6 @@ export function openOptionsMenu(callbacks: OptionsMenuCallbacks) {
   const volumeInput = backdrop.querySelector('#kat-opt-volume') as HTMLInputElement;
   const volumeLabel = backdrop.querySelector('#kat-opt-vol-label') as HTMLSpanElement;
 
-  // Dev Mode refs
   const devLockedBox = backdrop.querySelector('#kat-opt-dev-locked') as HTMLDivElement;
   const devUnlockedBox = backdrop.querySelector('#kat-opt-dev-unlocked') as HTMLDivElement;
   const pinInput = backdrop.querySelector('#kat-opt-pin-input') as HTMLInputElement;
@@ -507,9 +494,6 @@ export function openOptionsMenu(callbacks: OptionsMenuCallbacks) {
   const toggleHbBtn = backdrop.querySelector('#kat-opt-toggle-hb') as HTMLButtonElement;
   const devLockBtn = backdrop.querySelector('#kat-opt-dev-lock') as HTMLButtonElement;
 
-  // --------------------------------------------------------------------------
-  // SUBVIEW NAVIGATION
-  // --------------------------------------------------------------------------
   let subview: 'main' | 'levels' | 'summary' | 'dev' = 'main';
 
   const syncDevUI = () => {
@@ -548,24 +532,18 @@ export function openOptionsMenu(callbacks: OptionsMenuCallbacks) {
     }
   };
 
-  // --------------------------------------------------------------------------
-  // AUDIO HANDLERS
-  // --------------------------------------------------------------------------
   muteInput.addEventListener('change', () => {
     audioSettings.muted = muteInput.checked;
-    callbacks.onClose();
+    callbacks.onDevChange?.();
   });
 
   volumeInput.addEventListener('input', () => {
     const val = Number(volumeInput.value);
     audioSettings.volume = val;
     volumeLabel.textContent = `${val}%`;
-    callbacks.onClose();
+    callbacks.onDevChange?.();
   });
 
-  // --------------------------------------------------------------------------
-  // DEV MODE HANDLERS
-  // --------------------------------------------------------------------------
   const tryUnlockDev = () => {
     if (pinInput.value.trim() === DEV_MODE_PIN) {
       devSettings.unlocked = true;
@@ -602,9 +580,6 @@ export function openOptionsMenu(callbacks: OptionsMenuCallbacks) {
     syncDevUI();
   });
 
-  // --------------------------------------------------------------------------
-  // BACK & CLICK DELEGATION
-  // --------------------------------------------------------------------------
   backBtn.addEventListener('click', () => {
     if (subview !== 'main') {
       setSubview('main');
@@ -638,9 +613,6 @@ export function openOptionsMenu(callbacks: OptionsMenuCallbacks) {
   });
 }
 
-// ============================================================================
-// CLOSE / CLEANUP
-// ============================================================================
 export function closeOptionsMenu() {
   document.getElementById('kat-options-backdrop')?.remove();
   document.getElementById('kat-options-style')?.remove();

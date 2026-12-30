@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { ALL_LEVELS } from './game/levels';
-import { audioSettings, openOptionsMenu } from './game/optionsMenu';
+import { audioSettings, devSettings, openOptionsMenu } from './game/optionsMenu';
 import type { DialogueLine, LevelConfig, PuzzleData } from './game/types';
 import './style.css';
 import { mountMenuOverlay, unmountMenuOverlay } from './game/menuOverlay';
@@ -49,6 +49,14 @@ import {
 } from './game/accessHallLayout';
 
 type StageMode = 'menu' | 'cutscene' | 'gameplay';
+
+interface AccessHallHitboxEntry {
+  rect: Phaser.GameObjects.Rectangle;
+  baseColor: number;
+  fillAlpha: number;
+  strokeAlpha: number;
+  solvedColor?: number;
+}
 
 const INTRO_SLIDES: CutsceneSlide[] = [
   {
@@ -389,6 +397,7 @@ class LabRoomScene extends Phaser.Scene {
 
   private isAccessHall = false;
   private hallSpawns: Map<string, WallSlot> = new Map();
+  private accessHallHitboxes: AccessHallHitboxEntry[] = [];
 
   private player!: Phaser.GameObjects.Sprite;
   private facing: FacingDir = 'down';
@@ -437,6 +446,7 @@ class LabRoomScene extends Phaser.Scene {
     this.facing = 'down';
     this.isAccessHall = this.levelIndex === 0;
     this.hallSpawns.clear();
+    this.accessHallHitboxes.length = 0;
     this.doorOpened = false;
     this.doorOpening = false;
     this.keys = 0;
@@ -458,6 +468,22 @@ class LabRoomScene extends Phaser.Scene {
     return ALL_LEVELS[this.levelIndex];
   }
 
+  private applyDevSettings() {
+    for (const entry of this.accessHallHitboxes) {
+      entry.rect.setVisible(true); // keep input hit-testing active when boxes are hidden
+      if (devSettings.showHitboxes) {
+        const strokeColor = entry.solvedColor ?? entry.baseColor;
+        const strokeWidth = entry.solvedColor ? 2.5 : 1.5;
+        entry.rect.setFillStyle(entry.baseColor, entry.fillAlpha);
+        entry.rect.setStrokeStyle(strokeWidth, strokeColor, entry.strokeAlpha);
+      } else {
+        entry.rect.setFillStyle(entry.baseColor, 0);
+        entry.rect.setStrokeStyle(1.5, entry.baseColor, 0);
+      }
+    }
+    this.masterKey?.setEnabled(devSettings.masterKey);
+  }
+
   private applyPuzzleSolved(
     obj: LevelConfig['objects'][number],
     objView: Phaser.GameObjects.Image | Phaser.GameObjects.Rectangle,
@@ -472,8 +498,12 @@ class LabRoomScene extends Phaser.Scene {
     if (objView instanceof Phaser.GameObjects.Image) {
       objView.setAlpha(1).setTint(obj.isSecret ? 0xf59e0b : 0x22c55e);
     } else if (this.isAccessHall) {
-      // EDIT HERE: solved outline color/thickness on Level 1 tinted hitboxes
-      objView.setStrokeStyle(2.5, obj.isSecret ? 0xf59e0b : 0x22c55e, 1);
+      const solvedColor = obj.isSecret ? 0xf59e0b : 0x22c55e;
+      const entry = this.accessHallHitboxes.find((item) => item.rect === objView);
+      if (entry) entry.solvedColor = solvedColor;
+      if (devSettings.showHitboxes) {
+        objView.setStrokeStyle(2.5, solvedColor, 1);
+      }
     } else {
       objView.setAlpha(1).setFillStyle(obj.isSecret ? 0xf59e0b : 0x22c55e);
     }
@@ -532,6 +562,12 @@ class LabRoomScene extends Phaser.Scene {
           this.isOverlayOpen = false;
           this.sound.mute = audioSettings.muted;
           this.sound.volume = audioSettings.volume / 100;
+          this.applyDevSettings();
+        },
+        onDevChange: () => {
+          this.sound.mute = audioSettings.muted;
+          this.sound.volume = audioSettings.volume / 100;
+          this.applyDevSettings();
         },
         onSelectLevel: (idx) => {
           this.scene.restart({
@@ -656,6 +692,15 @@ class LabRoomScene extends Phaser.Scene {
               .rectangle(spawnX, spawnY, obj.width, obj.height, obj.color, obj.isSecret ? 0.18 : 1)
               .setInteractive({ useHandCursor: true });
 
+      if (this.isAccessHall && objView instanceof Phaser.GameObjects.Rectangle) {
+        this.accessHallHitboxes.push({
+          rect: objView,
+          baseColor: hallTint,
+          fillAlpha: hallFillAlpha,
+          strokeAlpha: hallStrokeAlpha,
+        });
+      }
+
       if (showLabel) {
         this.add.text(spawnX - boxW / 2 - 4, spawnY - boxH / 2 - 18, obj.label, {
           fontSize: '11px',
@@ -728,6 +773,7 @@ class LabRoomScene extends Phaser.Scene {
         }
       },
     });
+    this.applyDevSettings();
 
     this.isOverlayOpen = true;
     mountLevelTitleCard({
