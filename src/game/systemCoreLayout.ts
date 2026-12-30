@@ -18,7 +18,7 @@ export interface RoomSlot {
 }
 
 export const SYSTEM_CORE_PLAYER_START = { x: 320, y: 236 };
-export const SYSTEM_CORE_DOOR_POS = { x: 320, y: 68 };
+export const SYSTEM_CORE_DOOR_POS = { x: 344, y: 56 };
 export const SYSTEM_CORE_DOOR_STOP = { x: 320, y: 118 };
 
 export const WALKABLE_RECTS: RectBox[] = [

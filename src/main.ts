@@ -589,7 +589,7 @@ class LabRoomScene extends Phaser.Scene {
   }
 
   private getDoorSize(): { width: number; height: number } {
-    if (this.isSystemCore) return { width: 64, height: 108 };
+    if (this.isSystemCore) return { width: 55, height: 76 };
     if (this.isNeuralResearch) return { width: 62, height: 106 };
     return { width: 44, height: 76 };
   }
