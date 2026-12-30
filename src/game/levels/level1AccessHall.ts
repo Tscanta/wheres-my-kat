@@ -100,7 +100,7 @@ export const level1AccessHall: LevelConfig = {
         id: 'l1-secret',
         type: 'cipher',
         title: 'SECRET WALL PANEL [+150]',
-        prompt: 'Hidden bonus! Shift each letter back by 1: NFFP (cat sound?)',
+        prompt: 'Hidden bonus! Shift each letter back by 1: NFPX (cat sound?)',
         answer: 'meow',
         hint: 'N→M, F→E, P→O? Wait—try the classic cat sound: meow.',
         points: 150,
