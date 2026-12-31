@@ -44,8 +44,8 @@ export const SYSTEM_CORE_SECRET_SLOT: RoomSlot = {
   width: 48,
   height: 34,
   side: 'right',
-  interactX: 496,
-  interactY: 204,
+  interactX: 522,
+  interactY: 282,
 };
 
 export const SYSTEM_CORE_PUZZLE_SLOTS: RoomSlot[] = [
