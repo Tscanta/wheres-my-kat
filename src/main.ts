@@ -109,6 +109,14 @@ import {
   createWalkableRectOverlay,
   type WalkableRectController,
 } from './game/walkableRectOverlay';
+import {
+  cleanupSystemCoreCatMonster,
+  createSystemCoreCatMonsterRefs,
+  createSystemCoreDoorInterceptState,
+  tryInterceptSystemCoreDoor,
+  type SystemCoreCatMonsterRefs,
+  type SystemCoreDoorInterceptState,
+} from './game/systemCoreDoorIntercept';
 
 type StageMode = 'menu' | 'cutscene' | 'gameplay';
 
@@ -462,6 +470,10 @@ class LabRoomScene extends Phaser.Scene {
   private masterKey?: MasterKeyController;
   private walkableOverlay?: WalkableRectController;
   private walkableRectsVisible = false;
+  private systemCoreDoorIntercept: SystemCoreDoorInterceptState =
+    createSystemCoreDoorInterceptState();
+  private systemCoreCatMonsterRefs: SystemCoreCatMonsterRefs =
+    createSystemCoreCatMonsterRefs();
 
   // [LANDMARK: ROOM_FLAGS]
   private isAccessHall = false;
@@ -524,6 +536,9 @@ class LabRoomScene extends Phaser.Scene {
     this.isTheArchive = this.levelIndex === 3;
     this.isSystemCore = this.levelIndex === 4;
     this.isGenesisChamber = this.levelIndex === 5;
+    this.systemCoreDoorIntercept = createSystemCoreDoorInterceptState();
+    cleanupSystemCoreCatMonster(this.systemCoreCatMonsterRefs);
+    this.systemCoreCatMonsterRefs = createSystemCoreCatMonsterRefs();
     this.hallSpawns.clear();
     this.accessHallHitboxes.length = 0;
     this.doorOpened = false;
@@ -1178,6 +1193,7 @@ class LabRoomScene extends Phaser.Scene {
 
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.input.keyboard?.off('keydown', onKeyDown);
+      cleanupSystemCoreCatMonster(this.systemCoreCatMonsterRefs);
       unmountLevelTitleCard();
       unmountPuzzleModal();
       unmountGameCompleteModal();
@@ -1348,6 +1364,19 @@ class LabRoomScene extends Phaser.Scene {
           portraitColor: 0xfacc15,
         },
       ]);
+      return;
+    }
+
+    if (
+      tryInterceptSystemCoreDoor({
+        scene: this,
+        isSystemCore: this.isSystemCore,
+        door: this.door,
+        state: this.systemCoreDoorIntercept,
+        refs: this.systemCoreCatMonsterRefs,
+        startDialogue: (lines, onComplete) => this.startDialogue(lines, onComplete),
+      })
+    ) {
       return;
     }
 

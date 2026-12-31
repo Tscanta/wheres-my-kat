@@ -29,8 +29,8 @@ export const WALKABLE_RECTS: RectBox[] = [
 ];
 
 export const SYSTEM_CORE_BOOKSHELF_SLOT: RoomSlot = {
-  x: 380,
-  y: 96,
+  x: 180,
+  y: 300,
   width: 64,
   height: 44,
   side: 'top',
