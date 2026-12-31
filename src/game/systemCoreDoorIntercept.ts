@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { resolveAssetUrl } from './cutsceneMedia';
 import type { DialogueLine } from './types';
 
 export interface SystemCoreDoorInterceptState {
@@ -12,6 +13,45 @@ export interface SystemCoreCatMonsterRefs {
   sprite: Phaser.GameObjects.GameObject | null;
   smokeTimer: Phaser.Time.TimerEvent | null;
   delayTimer: Phaser.Time.TimerEvent | null;
+}
+
+const SMOKE_FILES = [
+  'smoke_01_small.png',
+  'smoke_02_growing.png',
+  'smoke_03_full.png',
+  'smoke_04_dense_cloud.png',
+  'smoke_05_breaking_up.png',
+  'smoke_06_dispersing.png',
+] as const;
+
+export const SYSTEM_CORE_SMOKE_KEYS = SMOKE_FILES.map(
+  (_, idx) => `system-core-smoke-${idx + 1}`
+);
+export const SYSTEM_CORE_SMOKE_ANIM = 'system-core-smoke-anim';
+
+export function preloadSystemCoreSmoke(scene: Phaser.Scene): void {
+  SMOKE_FILES.forEach((file, idx) => {
+    const key = SYSTEM_CORE_SMOKE_KEYS[idx];
+    if (!scene.textures.exists(key)) {
+      scene.load.image(key, resolveAssetUrl(`assets/effects/smoke/${file}`));
+    }
+  });
+}
+
+export function ensureSystemCoreSmokeAnim(scene: Phaser.Scene): boolean {
+  if (scene.anims.exists(SYSTEM_CORE_SMOKE_ANIM)) return true;
+
+  const allLoaded = SYSTEM_CORE_SMOKE_KEYS.every((key) => scene.textures.exists(key));
+  if (!allLoaded) return false;
+
+  scene.anims.create({
+    key: SYSTEM_CORE_SMOKE_ANIM,
+    frames: SYSTEM_CORE_SMOKE_KEYS.map((key) => ({ key })),
+    frameRate: 10,
+    repeat: 0,
+  });
+
+  return true;
 }
 
 export function createSystemCoreDoorInterceptState(): SystemCoreDoorInterceptState {
@@ -40,35 +80,48 @@ export function cleanupSystemCoreCatMonster(refs: SystemCoreCatMonsterRefs): voi
   refs.sprite = null;
 }
 
-/**
- * Placeholder smoke burst. Swap this out for your pixel smoke spritesheet/animation later.
- */
 export function spawnDoorSmoke(scene: Phaser.Scene, x: number, y: number): void {
-  const puffs = 14;
-  for (let i = 0; i < puffs; i++) {
-    const angle = (Math.PI * 2 * i) / puffs + Phaser.Math.FloatBetween(-0.25, 0.25);
-    const radius = Phaser.Math.Between(6, 12);
-    const puff = scene.add
-      .circle(
-        x + Phaser.Math.Between(-10, 10),
-        y + Phaser.Math.Between(-14, 10),
-        radius,
-        i % 2 === 0 ? 0x94a3b8 : 0x475569,
-        0.72
-      )
-      .setDepth(85);
+  if (!ensureSystemCoreSmokeAnim(scene)) {
+    // Fallback circle burst if textures aren't loaded yet
+    const puffs = 14;
+    for (let i = 0; i < puffs; i++) {
+      const angle = (Math.PI * 2 * i) / puffs + Phaser.Math.FloatBetween(-0.25, 0.25);
+      const radius = Phaser.Math.Between(6, 12);
+      const puff = scene.add
+        .circle(
+          x + Phaser.Math.Between(-10, 10),
+          y + Phaser.Math.Between(-14, 10),
+          radius,
+          i % 2 === 0 ? 0x94a3b8 : 0x475569,
+          0.72
+        )
+        .setDepth(85);
 
-    scene.tweens.add({
-      targets: puff,
-      x: puff.x + Math.cos(angle) * Phaser.Math.Between(18, 42),
-      y: puff.y + Math.sin(angle) * Phaser.Math.Between(14, 38) - 10,
-      scale: Phaser.Math.FloatBetween(1.4, 2.4),
-      alpha: 0,
-      duration: Phaser.Math.Between(650, 1150),
-      ease: 'Cubic.easeOut',
-      onComplete: () => puff.destroy(),
-    });
+      scene.tweens.add({
+        targets: puff,
+        x: puff.x + Math.cos(angle) * Phaser.Math.Between(18, 42),
+        y: puff.y + Math.sin(angle) * Phaser.Math.Between(14, 38) - 10,
+        scale: Phaser.Math.FloatBetween(1.4, 2.4),
+        alpha: 0,
+        duration: Phaser.Math.Between(650, 1150),
+        ease: 'Cubic.easeOut',
+        onComplete: () => puff.destroy(),
+      });
+    }
+    return;
   }
+
+  const smoke = scene.add
+    .sprite(x, y + 6, SYSTEM_CORE_SMOKE_KEYS[0])
+    .setDepth(85)
+    // Source frames are 3x nearest-neighbour up to ~588px; scale down to fit 640x360
+    .setScale(0.22);
+
+  smoke.once(Phaser.Animations.Events.ANIMATION_COMPLETE, () => {
+    smoke.destroy();
+  });
+
+  smoke.play(SYSTEM_CORE_SMOKE_ANIM);
 }
 
 /**
@@ -165,7 +218,6 @@ export function tryInterceptSystemCoreDoor(params: {
       text: 'Wait—where is that sound coming from?',
       portraitColor: 0xfacc15,
     },
-    
   ];
 
   startDialogue(lines, () => {
@@ -182,7 +234,7 @@ export function tryInterceptSystemCoreDoor(params: {
         startDialogue([
           {
             speaker: 'Katinator',
-            text: 'You fool, you dare entire this chamber',
+            text: 'You fool, you dare enter this chamber',
             portraitColor: 0xf43f5e,
           },
           {

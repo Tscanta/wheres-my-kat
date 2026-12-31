@@ -113,6 +113,7 @@ import {
   cleanupSystemCoreCatMonster,
   createSystemCoreCatMonsterRefs,
   createSystemCoreDoorInterceptState,
+  preloadSystemCoreSmoke,
   tryInterceptSystemCoreDoor,
   type SystemCoreCatMonsterRefs,
   type SystemCoreDoorInterceptState,
@@ -553,6 +554,7 @@ class LabRoomScene extends Phaser.Scene {
 
   preload() {
     preloadPlayerSprites(this);
+    preloadSystemCoreSmoke(this);
     this.load.image('access-hall-map', resolveAssetUrl('assets/maps/access-hall.png'));
     this.load.image('signal-vault-map', resolveAssetUrl('assets/maps/signal-vault.png'));
     this.load.image('neural-research-map', resolveAssetUrl('assets/maps/neural-research.png'));
