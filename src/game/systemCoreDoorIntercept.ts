@@ -1,12 +1,20 @@
 import Phaser from 'phaser';
 import { resolveAssetUrl } from './cutsceneMedia';
+import {
+  openKatinatorRiddleModal,
+  pickNextKatinatorRiddle,
+  type KatinatorRiddle,
+  type KatinatorSolveResult,
+} from './katinatorRiddle';
 import type { DialogueLine } from './types';
 
 export interface SystemCoreDoorInterceptState {
   intercepted: boolean;
   sequenceRunning: boolean;
   catMonsterAppeared: boolean;
+  riddleOpen: boolean;
   riddleSolved: boolean;
+  activeRiddle: KatinatorRiddle | null;
 }
 
 export interface SystemCoreCatMonsterRefs {
@@ -59,7 +67,9 @@ export function createSystemCoreDoorInterceptState(): SystemCoreDoorInterceptSta
     intercepted: false,
     sequenceRunning: false,
     catMonsterAppeared: false,
+    riddleOpen: false,
     riddleSolved: false,
+    activeRiddle: null,
   };
 }
 
@@ -82,7 +92,6 @@ export function cleanupSystemCoreCatMonster(refs: SystemCoreCatMonsterRefs): voi
 
 export function spawnDoorSmoke(scene: Phaser.Scene, x: number, y: number): void {
   if (!ensureSystemCoreSmokeAnim(scene)) {
-    // Fallback circle burst if textures aren't loaded yet
     const puffs = 14;
     for (let i = 0; i < puffs; i++) {
       const angle = (Math.PI * 2 * i) / puffs + Phaser.Math.FloatBetween(-0.25, 0.25);
@@ -114,7 +123,6 @@ export function spawnDoorSmoke(scene: Phaser.Scene, x: number, y: number): void 
   const smoke = scene.add
     .sprite(x, y + 6, SYSTEM_CORE_SMOKE_KEYS[0])
     .setDepth(85)
-    // Source frames are 3x nearest-neighbour up to ~588px; scale down to fit 640x360
     .setScale(0.22);
 
   smoke.once(Phaser.Animations.Events.ANIMATION_COMPLETE, () => {
@@ -124,15 +132,14 @@ export function spawnDoorSmoke(scene: Phaser.Scene, x: number, y: number): void 
   smoke.play(SYSTEM_CORE_SMOKE_ANIM);
 }
 
-/**
- * Placeholder cat AI monster. Swap this out for your cat sprite/animations later.
- */
-function spawnCatMonsterPlaceholder(
-  scene: Phaser.Scene,
-  x: number,
-  y: number,
-  refs: SystemCoreCatMonsterRefs
-): void {
+function spawnCatMonsterPlaceholder(params: {
+  scene: Phaser.Scene;
+  x: number;
+  y: number;
+  refs: SystemCoreCatMonsterRefs;
+  onClick: () => void;
+}): void {
+  const { scene, x, y, refs, onClick } = params;
   refs.sprite?.destroy();
 
   const container = scene.add.container(x, y + 36).setDepth(92).setAlpha(0);
@@ -142,7 +149,7 @@ function spawnCatMonsterPlaceholder(
   const eyeL = scene.add.rectangle(-6, -2, 4, 4, 0xfef08a, 1);
   const eyeR = scene.add.rectangle(6, -2, 4, 4, 0xfef08a, 1);
   const tag = scene.add
-    .text(0, -28, 'CAT AI', {
+    .text(0, -28, 'KATINATOR', {
       fontFamily: '"Courier New", Courier, monospace',
       fontSize: '9px',
       color: '#fda4af',
@@ -150,6 +157,8 @@ function spawnCatMonsterPlaceholder(
     .setOrigin(0.5);
 
   container.add([body, earL, earR, eyeL, eyeR, tag]);
+  container.setSize(44, 44).setInteractive({ useHandCursor: true });
+  container.on('pointerdown', onClick);
   refs.sprite = container;
 
   scene.tweens.add({
@@ -177,6 +186,8 @@ export function tryInterceptSystemCoreDoor(params: {
   state: SystemCoreDoorInterceptState;
   refs: SystemCoreCatMonsterRefs;
   startDialogue: (lines: DialogueLine[], onComplete?: () => void) => void;
+  setOverlayOpen: (open: boolean) => void;
+  onRiddleSolved: (pointsEarned: number) => void;
   delayBeforeSmokeMs?: number;
   placeholderDialogue?: DialogueLine[];
 }): boolean {
@@ -187,6 +198,8 @@ export function tryInterceptSystemCoreDoor(params: {
     state,
     refs,
     startDialogue,
+    setOverlayOpen,
+    onRiddleSolved,
     delayBeforeSmokeMs = 900,
     placeholderDialogue,
   } = params;
@@ -195,12 +208,55 @@ export function tryInterceptSystemCoreDoor(params: {
     return false;
   }
 
-  if (state.sequenceRunning) {
+  if (state.sequenceRunning || state.riddleOpen) {
+    return true;
+  }
+
+  const openRiddle = () => {
+    if (state.riddleSolved || state.riddleOpen) return;
+    const riddle = state.activeRiddle ?? pickNextKatinatorRiddle();
+    state.activeRiddle = riddle;
+    state.riddleOpen = true;
+    setOverlayOpen(true);
+
+    openKatinatorRiddleModal({
+      riddle,
+      onClose: () => {
+        state.riddleOpen = false;
+        setOverlayOpen(false);
+      },
+      onSolved: (result: KatinatorSolveResult) => {
+        state.riddleOpen = false;
+        state.riddleSolved = true;
+        setOverlayOpen(false);
+        onRiddleSolved(result.pointsEarned);
+
+        startDialogue(result.defeatDialogue, () => {
+          spawnDoorSmoke(scene, door.x, door.y);
+          const target = refs.sprite;
+          refs.sprite = null;
+          if (target) {
+            scene.tweens.add({
+              targets: target,
+              alpha: 0,
+              duration: 380,
+              onComplete: () => target.destroy(),
+            });
+          }
+        });
+      },
+    });
+  };
+
+  // Already summoned: clicking the door again re-opens Katinator's riddle
+  if (state.catMonsterAppeared) {
+    openRiddle();
     return true;
   }
 
   state.intercepted = true;
   state.sequenceRunning = true;
+  state.activeRiddle = pickNextKatinatorRiddle();
 
   const lines: DialogueLine[] = placeholderDialogue ?? [
     {
@@ -227,22 +283,31 @@ export function tryInterceptSystemCoreDoor(params: {
 
       refs.smokeTimer?.remove(false);
       refs.smokeTimer = scene.time.delayedCall(550, () => {
-        spawnCatMonsterPlaceholder(scene, door.x, door.y, refs);
+        spawnCatMonsterPlaceholder({
+          scene,
+          x: door.x,
+          y: door.y,
+          refs,
+          onClick: openRiddle,
+        });
         state.catMonsterAppeared = true;
         state.sequenceRunning = false;
 
-        startDialogue([
-          {
-            speaker: 'Katinator',
-            text: 'You fool, you dare enter this chamber',
-            portraitColor: 0xf43f5e,
-          },
-          {
-            speaker: 'Katinator',
-            text: 'solve this riddle to pass, or face my wrath!',
-            portraitColor: 0xf43f5e,
-          },
-        ]);
+        startDialogue(
+          [
+            {
+              speaker: 'Katinator',
+              text: 'You fool, you dare enter this chamber',
+              portraitColor: 0xf43f5e,
+            },
+            {
+              speaker: 'Katinator',
+              text: 'solve this riddle to pass, or face my wrath!',
+              portraitColor: 0xf43f5e,
+            },
+          ],
+          openRiddle
+        );
       });
     });
   });

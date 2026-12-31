@@ -34,6 +34,7 @@ import {
   unmountMasterKey,
   type MasterKeyController,
 } from './game/masterKey';
+import { unmountKatinatorRiddleModal } from './game/katinatorRiddle';
 import {
   ACCESS_HALL_BOOKSHELF_SLOT,
   ACCESS_HALL_DOOR_POS,
@@ -120,6 +121,9 @@ import {
 } from './game/systemCoreDoorIntercept';
 
 type StageMode = 'menu' | 'cutscene' | 'gameplay';
+
+const REQUIRED_KEYS_PER_ROOM = 3;
+const SECRET_COLOR = 0xa855f7;
 
 interface AccessHallHitboxEntry {
   rect: Phaser.GameObjects.Rectangle;
@@ -672,37 +676,37 @@ class LabRoomScene extends Phaser.Scene {
     objView: Phaser.GameObjects.Image | Phaser.GameObjects.Rectangle,
     pts: number
   ) {
-    const lvl = this.level;
+    const need = REQUIRED_KEYS_PER_ROOM;
     this.solvedIds.add(obj.puzzle!.id);
     this.score += pts;
     if (obj.isSecret) {
       this.secretsFound++;
     }
     if (objView instanceof Phaser.GameObjects.Image) {
-      objView.setAlpha(1).setTint(obj.isSecret ? 0xf59e0b : 0x22c55e);
+      objView.setAlpha(1).setTint(obj.isSecret ? SECRET_COLOR : 0x22c55e);
     } else if (this.hasFixedRoomLayout) {
-      const solvedColor = obj.isSecret ? 0xf59e0b : 0x22c55e;
+      const solvedColor = obj.isSecret ? SECRET_COLOR : 0x22c55e;
       const entry = this.accessHallHitboxes.find((item) => item.rect === objView);
       if (entry) entry.solvedColor = solvedColor;
       if (devSettings.showHitboxes) {
         objView.setStrokeStyle(2.5, solvedColor, 1);
       }
     } else {
-      objView.setAlpha(1).setFillStyle(obj.isSecret ? 0xf59e0b : 0x22c55e);
+      objView.setAlpha(1).setFillStyle(obj.isSecret ? SECRET_COLOR : 0x22c55e);
     }
 
-    if (obj.grantsKey) {
+    if (obj.grantsKey && !obj.isSecret) {
       this.keys++;
     }
 
     const secretMsg = obj.isSecret ? 'SECRET FOUND! ' : '';
-    if (this.keys >= lvl.requiredKeys) {
+    if (this.keys >= need) {
       if (!this.doorOpened) this.door.setTint(0x86efac);
-      this.updateHUD(
-        `${secretMsg}+${pts} pts! Door unlocked (${this.keys}/${lvl.requiredKeys} keys).`
-      );
+      this.updateHUD(`${secretMsg}+${pts} pts! Door unlocked (${this.keys}/${need} keys).`);
+    } else if (obj.isSecret) {
+      this.updateHUD(`${secretMsg}+${pts} pts! (Optional secret — no key)`);
     } else {
-      this.updateHUD(`${secretMsg}+${pts} pts! Got 1 key (${this.keys}/${lvl.requiredKeys}).`);
+      this.updateHUD(`${secretMsg}+${pts} pts! Got 1 key (${this.keys}/${need}).`);
     }
   }
 
@@ -1043,7 +1047,7 @@ class LabRoomScene extends Phaser.Scene {
       }
 
       const hallTint = obj.isSecret
-        ? 0xf59e0b
+        ? SECRET_COLOR
         : obj.kind === 'story'
           ? 0x38bdf8
           : 0x22c55e;
@@ -1196,6 +1200,7 @@ class LabRoomScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.input.keyboard?.off('keydown', onKeyDown);
       cleanupSystemCoreCatMonster(this.systemCoreCatMonsterRefs);
+      unmountKatinatorRiddleModal();
       unmountLevelTitleCard();
       unmountPuzzleModal();
       unmountGameCompleteModal();
@@ -1357,7 +1362,7 @@ class LabRoomScene extends Phaser.Scene {
   }
 
   private tryDoor() {
-    const need = this.level.requiredKeys;
+    const need = REQUIRED_KEYS_PER_ROOM;
     if (!this.masterKey?.isEnabled() && this.keys < need) {
       this.startDialogue([
         {
@@ -1377,6 +1382,14 @@ class LabRoomScene extends Phaser.Scene {
         state: this.systemCoreDoorIntercept,
         refs: this.systemCoreCatMonsterRefs,
         startDialogue: (lines, onComplete) => this.startDialogue(lines, onComplete),
+        setOverlayOpen: (open) => {
+          this.isOverlayOpen = open;
+        },
+        onRiddleSolved: (pointsEarned) => {
+          this.score += pointsEarned;
+          if (!this.doorOpened) this.door.setTint(0x86efac);
+          this.updateHUD(`KATINATOR DEFEATED! +${pointsEarned} pts! Click the door to enter.`);
+        },
       })
     ) {
       return;
@@ -1568,7 +1581,7 @@ class LabRoomScene extends Phaser.Scene {
 
   private updateHUD(msg: string) {
     this.statusText.setText(
-      `Score: ${this.score} | Keys: ${this.keys}/${this.level.requiredKeys} | ${msg}`
+      `Score: ${this.score} | Keys: ${this.keys}/${REQUIRED_KEYS_PER_ROOM} | ${msg}`
     );
   }
 }
