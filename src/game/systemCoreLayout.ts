@@ -18,7 +18,7 @@ export interface RoomSlot {
 }
 
 export const SYSTEM_CORE_PLAYER_START = { x: 320, y: 236 };
-export const SYSTEM_CORE_DOOR_POS = { x: 344, y: 56 };
+export const SYSTEM_CORE_DOOR_POS = { x: 344, y: 54 };
 export const SYSTEM_CORE_DOOR_STOP = { x: 320, y: 118 };
 
 export const WALKABLE_RECTS: RectBox[] = [
@@ -40,18 +40,18 @@ export const SYSTEM_CORE_BOOKSHELF_SLOT: RoomSlot = {
 
 export const SYSTEM_CORE_SECRET_SLOT: RoomSlot = {
   x: 546,
-  y: 250,
+  y: 310,
   width: 48,
-  height: 54,
+  height: 34,
   side: 'right',
   interactX: 496,
   interactY: 204,
 };
 
 export const SYSTEM_CORE_PUZZLE_SLOTS: RoomSlot[] = [
-  { x: 187, y: 80, width: 78, height: 46, side: 'top', interactX: 205, interactY: 138 },
-  { x: 500, y: 80, width: 78, height: 46, side: 'top', interactX: 465, interactY: 138 },
-  { x: 490, y: 200, width: 82, height: 46, side: 'bottom', interactX: 472, interactY: 228 },
+  { x: 187, y: 73, width: 78, height: 46, side: 'top', interactX: 205, interactY: 138 },
+  { x: 500, y: 73, width: 78, height: 46, side: 'top', interactX: 465, interactY: 138 },
+  { x: 540, y: 180, width: 82, height: 46, side: 'bottom', interactX: 472, interactY: 228 },
 ];
 
 function pointInRect(x: number, y: number, r: RectBox, pad = 0): boolean {
