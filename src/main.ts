@@ -1206,6 +1206,8 @@ class LabRoomScene extends Phaser.Scene {
       unmountLevelTitleCard();
       unmountPuzzleModal();
       unmountGameCompleteModal();
+      document.getElementById('kat-ending-backdrop')?.remove();
+      document.getElementById('kat-ending-style')?.remove();
       this.walkableOverlay?.destroy();
       this.masterKey?.destroy();
       unmountMasterKey();
@@ -1523,22 +1525,157 @@ class LabRoomScene extends Phaser.Scene {
   }
 
   private openEndingChoice() {
-    const choice = this.level.endingChoice!;
+    const choice = this.level.endingChoice;
     this.isOverlayOpen = true;
 
-    const overlay = document.createElement('div');
-    overlay.style.cssText = `
-      position: fixed; inset: 0; background: rgba(0,0,0,0.78);
-      display: flex; align-items: center; justify-content: center;
-      z-index: 9999; font-family: monospace;
+    document.getElementById('kat-ending-backdrop')?.remove();
+    document.getElementById('kat-ending-style')?.remove();
+
+    const title = choice?.title ?? '[PLACEHOLDER] FINAL CHOICE';
+    const prompt =
+      choice?.prompt ??
+      '[PLACEHOLDER] The final override prompt appears here. Choose how this run concludes.';
+    const labelA = choice?.optionA.label ?? '[PLACEHOLDER] Option A';
+    const labelB = choice?.optionB.label ?? '[PLACEHOLDER] Option B';
+    const dialogueA: DialogueLine[] = choice?.optionA.dialogue ?? [
+      {
+        speaker: 'System',
+        text: '[PLACEHOLDER] Ending A dialogue.',
+        portraitColor: 0x38bdf8,
+      },
+    ];
+    const dialogueB: DialogueLine[] = choice?.optionB.dialogue ?? [
+      {
+        speaker: 'System',
+        text: '[PLACEHOLDER] Ending B dialogue.',
+        portraitColor: 0xe6dcc8,
+      },
+    ];
+
+    const style = document.createElement('style');
+    style.id = 'kat-ending-style';
+    style.textContent = `
+      #kat-ending-backdrop {
+        position: fixed;
+        inset: 0;
+        z-index: 9999;
+        background: rgba(3, 6, 13, 0.78);
+        backdrop-filter: blur(3px);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 20px;
+        font-family: Georgia, "Times New Roman", serif;
+        color: #f5efe2;
+      }
+
+      .kat-end-panel {
+        width: min(92vw, 560px);
+        background: rgba(6, 12, 24, 0.94);
+        border-top: 2px solid rgba(226, 214, 190, 0.65);
+        border-bottom: 2px solid rgba(226, 214, 190, 0.65);
+        padding: 26px 28px 24px;
+        position: relative;
+        box-shadow: 0 18px 48px rgba(0, 0, 0, 0.75);
+        box-sizing: border-box;
+      }
+
+      .kat-end-panel::before,
+      .kat-end-panel::after {
+        content: "◇";
+        position: absolute;
+        left: 50%;
+        transform: translateX(-50%);
+        color: #e6dcc8;
+        font-size: 16px;
+        line-height: 1;
+        text-shadow: 0 0 10px #000;
+      }
+      .kat-end-panel::before { top: -9px; }
+      .kat-end-panel::after { bottom: -9px; }
+
+      .kat-end-header {
+        margin-bottom: 16px;
+        padding-bottom: 12px;
+        border-bottom: 1px solid rgba(226, 214, 190, 0.25);
+      }
+
+      .kat-end-title {
+        font-size: 1.25rem;
+        font-weight: 700;
+        letter-spacing: 0.22em;
+        text-transform: uppercase;
+        color: #f5efe2;
+        text-shadow: 0 2px 8px rgba(0, 0, 0, 0.9);
+      }
+
+      .kat-end-prompt {
+        background: rgba(10, 18, 34, 0.72);
+        border-top: 1px solid rgba(226, 214, 190, 0.35);
+        border-bottom: 1px solid rgba(226, 214, 190, 0.35);
+        padding: 16px 18px;
+        margin-bottom: 18px;
+        line-height: 1.65;
+        font-size: 1rem;
+        color: #e6dcc8;
+      }
+
+      .kat-end-stack {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      .kat-end-btn {
+        position: relative;
+        appearance: none;
+        width: 100%;
+        background: rgba(10, 18, 34, 0.72);
+        border: 1px solid rgba(226, 214, 190, 0.45);
+        color: #f5efe2;
+        font-family: inherit;
+        font-size: 0.98rem;
+        font-weight: 700;
+        letter-spacing: 0.12em;
+        text-align: left;
+        padding: 14px 18px 14px 40px;
+        cursor: pointer;
+        transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+      }
+
+      .kat-end-btn:hover,
+      .kat-end-btn:focus-visible {
+        outline: none;
+        background: #f3ead8;
+        color: #241c12;
+        border-color: #9e8762;
+        box-shadow: inset 0 0 0 1px #fffdf7, 0 4px 18px rgba(0, 0, 0, 0.5);
+      }
+
+      .kat-end-btn:hover::before,
+      .kat-end-btn:focus-visible::before {
+        content: "❖";
+        position: absolute;
+        left: 16px;
+        top: 50%;
+        transform: translateY(-50%);
+        color: #5b4628;
+        font-size: 1rem;
+      }
     `;
+    document.head.appendChild(style);
+
+    const overlay = document.createElement('div');
+    overlay.id = 'kat-ending-backdrop';
     overlay.innerHTML = `
-      <div style="background:#0f172a; border:3px solid #e11d48; border-radius:8px; padding:22px; width:400px; color:#f8fafc;">
-        <div style="color:#fb7185; font-weight:bold; margin-bottom:10px;">${choice.title}</div>
-        <div style="margin-bottom:16px; line-height:1.4;">${choice.prompt}</div>
-        <div style="display:flex; flex-direction:column; gap:10px;">
-          <button id="opt-a" style="padding:10px; background:#0f766e; color:#fff; border:none; border-radius:4px; cursor:pointer; text-align:left;">A: ${choice.optionA.label}</button>
-          <button id="opt-b" style="padding:10px; background:#334155; color:#fff; border:none; border-radius:4px; cursor:pointer; text-align:left;">B: ${choice.optionB.label}</button>
+      <div class="kat-end-panel" role="dialog" aria-modal="true" aria-label="Final Choice">
+        <div class="kat-end-header">
+          <div class="kat-end-title">${title}</div>
+        </div>
+        <div class="kat-end-prompt">${prompt}</div>
+        <div class="kat-end-stack">
+          <button id="opt-a" class="kat-end-btn" type="button">A: ${labelA}</button>
+          <button id="opt-b" class="kat-end-btn" type="button">B: ${labelB}</button>
         </div>
       </div>
     `;
@@ -1546,6 +1683,7 @@ class LabRoomScene extends Phaser.Scene {
 
     const pick = (label: string, lines: DialogueLine[]) => {
       overlay.remove();
+      style.remove();
       this.gameFinished = true;
       const finalTime = formatTime(Date.now() - this.startTime);
       this.startDialogue(lines, () => {
@@ -1573,12 +1711,8 @@ class LabRoomScene extends Phaser.Scene {
       });
     };
 
-    overlay
-      .querySelector('#opt-a')
-      ?.addEventListener('click', () => pick(choice.optionA.label, choice.optionA.dialogue));
-    overlay
-      .querySelector('#opt-b')
-      ?.addEventListener('click', () => pick(choice.optionB.label, choice.optionB.dialogue));
+    overlay.querySelector('#opt-a')?.addEventListener('click', () => pick(labelA, dialogueA));
+    overlay.querySelector('#opt-b')?.addEventListener('click', () => pick(labelB, dialogueB));
   }
 
   private updateHUD(msg: string) {

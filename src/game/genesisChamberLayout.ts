@@ -18,7 +18,7 @@ export interface RoomSlot {
 }
 
 export const GENESIS_CHAMBER_PLAYER_START = { x: 320, y: 236 };
-export const GENESIS_CHAMBER_DOOR_POS = { x: 320, y: 68 };
+export const GENESIS_CHAMBER_DOOR_POS = { x: 340, y: 68 };
 export const GENESIS_CHAMBER_DOOR_STOP = { x: 320, y: 118 };
 
 export const WALKABLE_RECTS: RectBox[] = [
@@ -51,7 +51,7 @@ export const GENESIS_CHAMBER_SECRET_SLOT: RoomSlot = {
 export const GENESIS_CHAMBER_PUZZLE_SLOTS: RoomSlot[] = [
   { x: 150, y: 98, width: 65, height: 60, side: 'top', interactX: 205, interactY: 138 },
   { x: 468, y: 98, width: 78, height: 46, side: 'top', interactX: 465, interactY: 138 },
-  { x: 100, y: 255, width: 82, height: 46, side: 'bottom', interactX: 472, interactY: 228 },
+  { x: 104, y: 255, width: 82, height: 46, side: 'bottom', interactX: 472, interactY: 228 },
 ];
 
 function pointInRect(x: number, y: number, r: RectBox, pad = 0): boolean {
