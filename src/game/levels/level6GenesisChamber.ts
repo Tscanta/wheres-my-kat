@@ -8,8 +8,7 @@ export const level6GenesisChamber: LevelConfig = {
   doorPos: { x: 580, y: 180 },
   requiredKeys: 3,
   introDialogue: [
-    { speaker: 'Dr. NULL', text: 'You made it. Look—I never meant to hurt your cat. I just couldn’t stand the silence anymore.', portraitColor: 0x10b981 },
-    { speaker: 'System Alert', text: 'WARNING: Containment override has disrupted medical oxygen support.', portraitColor: 0xef4444 },
+    { speaker: 'Dr. Steph V. Roth', text: 'You made it. Look—I never meant to hurt your cat. I just couldn’t stand the silence anymore.', portraitColor: 0x10b981 },
   ],
   objects: [
     {
@@ -98,16 +97,16 @@ export const level6GenesisChamber: LevelConfig = {
     title: 'FINAL CHOICE',
     prompt: 'The oxygen-support system is failing. You only have one emergency backup cell.',
     optionA: {
-      label: 'Stabilize Dr. NULL, then leave with your cat',
+      label: 'Stabilize Dr. Steph, then leave with your cat',
       dialogue: [
-        { speaker: 'Dr. NULL', text: 'I suppose... I was trying to hold on to something that was never coming back.', portraitColor: 0x10b981 },
+        { speaker: 'Dr. Steph V. Roth', text: 'I suppose... I was trying to hold on to something that was never coming back.', portraitColor: 0x10b981 },
         { speaker: 'You', text: 'You have your cat safely in your arms as the Genesis Chamber doors finally open.', portraitColor: 0xfacc15 },
       ],
     },
     optionB: {
       label: 'Prioritize escaping immediately with your cat',
       dialogue: [
-        { speaker: 'Dr. NULL', text: 'Wait for me... we’ll be together soon, my little one.', portraitColor: 0x10b981 },
+        { speaker: 'Dr. Steph V. Roth', text: 'Wait for me... we’ll be together soon, my little one.', portraitColor: 0x10b981 },
         { speaker: 'System', text: 'The monitor goes silent. You step outside into the night, holding your cat close.', portraitColor: 0x94a3b8 },
       ],
     },

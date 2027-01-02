@@ -576,6 +576,8 @@ class LabRoomScene extends Phaser.Scene {
     this.load.image('door-open-room4', resolveAssetUrl('assets/objects/door_open_room4.png'));
     this.load.image('door-close-room5', resolveAssetUrl('assets/objects/door_close_room5.png'));
     this.load.image('door-open-room5', resolveAssetUrl('assets/objects/door_open_room5.png'));
+    this.load.image('door-close-room6', resolveAssetUrl('assets/objects/door_close_room6.png'));
+    this.load.image('door-open-room6', resolveAssetUrl('assets/objects/door_open_room6.png'));
   }
 
   private get level(): LevelConfig {
@@ -594,7 +596,7 @@ class LabRoomScene extends Phaser.Scene {
   }
 
   private getClosedDoorTexture(): string {
-    if (this.isGenesisChamber) return 'door-close-room5';
+    if (this.isGenesisChamber) return 'door-close-room6';
     if (this.isSystemCore) return 'door-close-room5';
     if (this.isTheArchive) return 'door-close-room4';
     if (this.isNeuralResearch) return 'door-close-room3';
@@ -602,7 +604,7 @@ class LabRoomScene extends Phaser.Scene {
   }
 
   private getOpenDoorTexture(): string {
-    if (this.isGenesisChamber) return 'door-open-room5';
+    if (this.isGenesisChamber) return 'door-open-room6';
     if (this.isSystemCore) return 'door-open-room5';
     if (this.isTheArchive) return 'door-open-room4';
     if (this.isNeuralResearch) return 'door-open-room3';

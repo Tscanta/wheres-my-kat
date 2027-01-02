@@ -39,8 +39,8 @@ export const GENESIS_CHAMBER_BOOKSHELF_SLOT: RoomSlot = {
 };
 
 export const GENESIS_CHAMBER_SECRET_SLOT: RoomSlot = {
-  x: 536,
-  y: 204,
+  x: 540,
+  y: 250,
   width: 48,
   height: 54,
   side: 'right',
@@ -49,9 +49,9 @@ export const GENESIS_CHAMBER_SECRET_SLOT: RoomSlot = {
 };
 
 export const GENESIS_CHAMBER_PUZZLE_SLOTS: RoomSlot[] = [
-  { x: 205, y: 98, width: 78, height: 46, side: 'top', interactX: 205, interactY: 138 },
-  { x: 465, y: 98, width: 78, height: 46, side: 'top', interactX: 465, interactY: 138 },
-  { x: 472, y: 264, width: 82, height: 46, side: 'bottom', interactX: 472, interactY: 228 },
+  { x: 150, y: 98, width: 65, height: 60, side: 'top', interactX: 205, interactY: 138 },
+  { x: 468, y: 98, width: 78, height: 46, side: 'top', interactX: 465, interactY: 138 },
+  { x: 100, y: 255, width: 82, height: 46, side: 'bottom', interactX: 472, interactY: 228 },
 ];
 
 function pointInRect(x: number, y: number, r: RectBox, pad = 0): boolean {
